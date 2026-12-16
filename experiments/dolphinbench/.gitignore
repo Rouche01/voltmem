@@ -1,0 +1,18 @@
+# Upstream clone (pin recorded in PIN); do not commit the dataset tree.
+upstream/
+
+# Local envs and run artifacts
+.venv/
+tmp/
+data/
+*.db
+__pycache__/
+*.pyc
+.DS_Store
+
+# Symlinks created into upstream by setup.sh
+upstream/voltmem_harness.py
+upstream/voltmem_memory.py
+upstream/run.yaml
+upstream/run.offline.yaml
+upstream/my_harness.py

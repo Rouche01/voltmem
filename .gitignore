@@ -226,6 +226,10 @@ voltmem_sidecar.db
 chat_app.db
 uv.lock
 experiments/out/
+experiments/dolphinbench/upstream/
+experiments/dolphinbench/.venv/
+experiments/dolphinbench/tmp/
+experiments/dolphinbench/data/
 docs/LAUNCH_POST.md
 docs/LAUNCH_POST_COPYPASTE.txt
 docs/DEVTO_POST.md

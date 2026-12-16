@@ -1,0 +1,5 @@
+# DolphinBench upstream pin (shallow clone target).
+# https://github.com/mem0ai/dolphinbench
+REPO=https://github.com/mem0ai/dolphinbench.git
+COMMIT=81cb6f8405b40a9e76089cef650806a80af06ea2
+CLONED=2026-12-15
