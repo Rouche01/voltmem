@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: extras-dockerfile
     content: "pyproject embeddings extra → ONNX/fastembed (no Torch). Dockerfile EMBEDDINGS=1 installs that extra; drop CPU Torch install. EMBEDDINGS=0 unchanged (:slim hashing). Multi-arch amd64+arm64 smoke."
-    status: pending
+    status: completed
   - id: sidecar-env
     content: "Optional VOLTMEM_EMBED_BACKEND=auto|fastembed|sentence-transformers|ollama|hashing and VOLTMEM_EMBED_MODEL; wire create_memory / sidecar app. Default auto prefers fastembed when installed."
     status: pending
@@ -119,8 +119,8 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 1. ~~Research pin~~ — locked above. MiniLM cosine probe passed.  
 2. ~~`voltmem/embeddings.py`~~ — FastEmbed backend + auto-detect order landed. Env/ctor wiring is the sidecar-env item.  
 3. `create_memory` / sidecar — plumb env (`VOLTMEM_EMBED_BACKEND`, `VOLTMEM_EMBED_MODEL`, existing `ollama_url` if exposed).  
-4. `pyproject.toml` — `embeddings` extra without Torch; optional `embeddings-torch` for legacy.  
-5. `Dockerfile` — remove Torch layer for `EMBEDDINGS=1`.  
+4. ~~`pyproject.toml`~~ — `embeddings` is FastEmbed; `embeddings-torch` keeps sentence-transformers.  
+5. ~~`Dockerfile`~~ — `EMBEDDINGS=1` installs FastEmbed, bakes MiniLM into `/opt/fastembed_cache`, and asserts Torch is absent.
 6. Docs + AGENTS.md image table.  
 7. Tests + publish smoke.
 

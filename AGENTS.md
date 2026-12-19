@@ -94,7 +94,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 
 ## Invariants
 
-- **Core stays dependency-free.** `sentence-transformers`, FastAPI, LangChain, and httpx live in extras in `pyproject.toml`. Do not add them to `[project].dependencies`.
+- **Core stays dependency-free.** `fastembed`, `sentence-transformers`, FastAPI, LangChain, and httpx live in extras in `pyproject.toml`. Do not add them to `[project].dependencies`.
 - **Scoring and Lean move together.** A change to `voltmem/scoring.py` needs the matching kernel in `lean/VoltMem/ControlLaw.lean`, a green `lake build`, and `tests/test_lean_oracle.py`. `#guard` cases in `lean/VoltMem/Oracle.lean` are locks. Do not retune constants to make one battery pass while the spec disagrees.
 - **Default law is composite.** `"homeostatic"` and `"current"` stay available. Do not silently change the default.
 - **False merge is worse than a missed link.** Grey frames insert as twins. Live `add()` / `remember()` stay on the heuristic path unless `verify_on_write=True` or `VOLTMEM_VERIFY_ON_WRITE=1`. Twin cleanup is sleeptime `reconcile_twins`.
@@ -107,7 +107,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 
 `Dockerfile` build-arg `EMBEDDINGS`:
 
-- `1` (default): sentence-transformers + CPU PyTorch (not CUDA), tag `:latest` / version pin
+- `1` (default): FastEmbed + ONNX MiniLM (CPU, no PyTorch), tag `:latest` / version pin
 - `0`: hashing scorer, tag `:slim` / `:<version>-slim`
 
 Publish workflow: `.github/workflows/publish-sidecar.yml`, on tags `sidecar-v*` — multi-arch (`linux/amd64`, `linux/arm64`). `GET /health` and `GET /ui` stay unauthenticated. `/v1/*` requires `X-API-Key` when `VOLTMEM_API_KEY` is set.

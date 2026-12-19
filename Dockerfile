@@ -7,10 +7,9 @@ COPY pyproject.toml README.md ./
 COPY voltmem ./voltmem
 COPY sidecar ./sidecar
 
-# 1 installs sentence-transformers (CPU PyTorch). 0 is the hashing scorer only.
-# Pin torch from the CPU wheel index first so pip does not pull CUDA + nvidia-*
-# (~5GB). Sidecar inference is CPU-only.
+# 1 installs FastEmbed + ONNX MiniLM (CPU, no PyTorch). 0 is the hashing scorer only.
 ARG EMBEDDINGS=1
+ENV FASTEMBED_CACHE_PATH=/opt/fastembed_cache
 
 RUN set -eu; \
     if [ "$EMBEDDINGS" != "0" ] && [ "$EMBEDDINGS" != "1" ]; then \
@@ -18,15 +17,9 @@ RUN set -eu; \
       exit 1; \
     fi; \
     if [ "$EMBEDDINGS" = "1" ]; then \
-      apt-get update \
-      && apt-get install -y --no-install-recommends build-essential \
-      && rm -rf /var/lib/apt/lists/* \
-      && pip install --no-cache-dir torch \
-           --index-url https://download.pytorch.org/whl/cpu \
-      && pip install --no-cache-dir -e ".[sidecar,embeddings]" \
-      && python -c "import torch; assert torch.version.cuda is None, torch.__version__" \
-      && apt-get purge -y --auto-remove build-essential \
-      && rm -rf /var/lib/apt/lists/*; \
+      pip install --no-cache-dir -e ".[sidecar,embeddings]" \
+      && python -c "from fastembed import TextEmbedding; m = TextEmbedding(model_name='sentence-transformers/all-MiniLM-L6-v2'); next(m.embed(['voltmem bake probe']))" \
+      && python -c "import importlib.util; assert importlib.util.find_spec('torch') is None, 'torch must not be installed in the default image'"; \
     else \
       pip install --no-cache-dir -e ".[sidecar]"; \
     fi
