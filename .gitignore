@@ -236,7 +236,10 @@ docs/DEVTO_POST.md
 docs/DEVTO_POST_ALT.md
 docs/DEVTO_POST_MERGED.md
 docs/assets/
-scripts/
+# Local-only leftovers; the tracked helper is scripts/release.py
+scripts/build_resume_v3.py
+scripts/record_devto_demo.sh
+scripts/render_demo_png.sh
 lean/.lake/
 
 

@@ -10,6 +10,8 @@ description: >-
 
 Three independent version lines. Never assume “all” unless the user says so.
 
+Helper: `python scripts/release.py`. Dry-run is the default. Mutating steps need an explicit flag: `bump --write`, `tag --apply`, `push --push`. Still wait for the user to OK versions, commit, and push.
+
 ## 1. Confirm scope
 
 Ask (or parse) which surfaces:
@@ -27,6 +29,8 @@ Examples: `release all`, `release npm + sidecar`, `bump python to 0.5.1 and tag`
 Before bumping, read current versions and last tags:
 
 ```bash
+python scripts/release.py status
+# or, without the helper:
 python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
 node -p "require('./clients/typescript/package.json').version"
 git tag -l 'v*' | sort -V | tail -3
@@ -87,7 +91,17 @@ Never tag a commit that is not on remote `main`. Tag-before-push caused empty/wr
 When user says release all (after versions agreed):
 
 ```bash
-# After bumps committed and main pushed:
+python scripts/release.py plan --python X.Y.Z --client A.B.C --sidecar P.Q.R
+python scripts/release.py bump --python X.Y.Z --client A.B.C --changelog "…" --write
+# commit if the user asked, then push main before tagging:
+python scripts/release.py push --push
+python scripts/release.py tag --python X.Y.Z --client A.B.C --sidecar P.Q.R --apply
+python scripts/release.py push --python X.Y.Z --client A.B.C --sidecar P.Q.R --push
+```
+
+Manual fallback after bumps committed and `main` pushed:
+
+```bash
 git tag vX.Y.Z
 git tag client-vA.B.C
 git tag sidecar-vP.Q.R
@@ -103,6 +117,7 @@ Push tags in any order; workflows are independent. Prefer one commit that bumps 
 - Do **not** amend published package versions — bump instead.
 - Link failed Actions runs; suggest trusted-publisher fix before inventing token auth.
 - Point at `AGENTS.md` Releases for publisher field tables; keep this skill as the runbook.
+- Prefer `python scripts/release.py` for inspect/bump/tag/push checks. Do not pass `--write`, `--apply`, `--commit`, or `--push` unless the user asked.
 
 ## 7. Verify
 

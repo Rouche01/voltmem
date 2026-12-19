@@ -16,6 +16,7 @@ Version in `pyproject.toml` is the library version. `@voltmem/client` and the si
 | `clients/typescript/` | `@voltmem/client`. `fetch` only. No engine. |
 | `lean/` | Machine-checked spec. No mathlib. Toolchain in `lean/lean-toolchain`. |
 | `tests/` | Standalone scripts. Run with `python tests/<file>.py`. |
+| `scripts/release.py` | Dry-run-first release helper for python / client / sidecar. |
 | `experiments/` | Benchmarks and research scripts. Not the default test suite. |
 | `examples/` | Demos, including `examples/chat_app`. |
 | `docs/` | Deploy, research, open problems. Start at `docs/SIDECAR.md` and `docs/RESEARCH.md`. Dogfood: `docs/DOGFOOD.md`. |
@@ -41,6 +42,7 @@ VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_maintenance_schedul
 python tests/test_vector_index.py
 python tests/test_classifiers.py
 python tests/test_embeddings.py
+python tests/test_release.py
 ```
 
 TypeScript (CI uses Node 22):
@@ -63,6 +65,7 @@ There is no pytest runner. Each test file is a script. CI is `.github/workflows/
 ## Releases
 
 Agent runbook: `.cursor/skills/voltmem-release/SKILL.md` (selective or all-surface release).
+Helper: `python scripts/release.py status` (dry-run default; `--write` / `--apply` / `--push` to mutate).
 
 Three version lines, three tags. Bump the version file, commit to `main`, then push the matching tag:
 
