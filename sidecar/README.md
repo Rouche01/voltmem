@@ -68,8 +68,8 @@ python -m sidecar
 |---|---|---|
 | `VOLTMEM_DB_PATH` | `voltmem_sidecar.db` | SQLite path (use `/data/voltmem.db` in Docker). File DBs use WAL automatically. |
 | `VOLTMEM_EMBEDDINGS` | `1` (truthy) | `0`/`false` disables embedder (hashing fallback) |
-| `VOLTMEM_EMBED_BACKEND` | `auto` | `auto`, `fastembed`, `sentence-transformers`, `ollama`, or `hashing`. Default auto prefers FastEmbed when installed. |
-| `VOLTMEM_EMBED_MODEL` | backend default | Embed model id. FastEmbed default is `sentence-transformers/all-MiniLM-L6-v2`. |
+| `VOLTMEM_EMBED_BACKEND` | `auto` | Runtime / loader: `auto`, `fastembed`, `sentence-transformers`, `ollama`, or `hashing`. Default auto prefers FastEmbed when installed. |
+| `VOLTMEM_EMBED_MODEL` | backend default | Checkpoint the chosen backend loads. FastEmbed MiniLM id is `sentence-transformers/all-MiniLM-L6-v2` (384-d). |
 | `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. |
 | `VOLTMEM_API_KEY` | _(empty)_ | When set, require matching `X-API-Key` on `/v1/*` |
 | `VOLTMEM_PROFILE` | `default` | Built-in domain registry and classifier. One process, one profile. App kinds via `VOLTMEM_DOMAINS_FILE`. |
@@ -86,6 +86,8 @@ python -m sidecar
 | `VOLTMEM_VERIFY_ON_WRITE` | `0` | `1` asks the 14B verifier on grey `add()` / `remember()`; default waits for sleeptime |
 | `HOST` | `0.0.0.0` | Bind address (`python -m sidecar`) |
 | `PORT` | `8080` | Listen port |
+
+`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
 
 `GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
 

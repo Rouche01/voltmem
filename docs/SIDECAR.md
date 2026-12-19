@@ -144,7 +144,7 @@ python -m sidecar
 # listens on 0.0.0.0:8080 by default
 ```
 
-Default `VOLTMEM_EMBED_BACKEND=auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` overrides the backend default. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
+`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
 
 ---
 
