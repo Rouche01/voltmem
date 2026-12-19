@@ -89,6 +89,40 @@ jobs:
           npm install
           npm test
 
+  sidecar-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build default image
+        run: docker build -t voltmem-sidecar:ci .
+
+      - name: Probe default image is Torch-free MiniLM
+        run: |
+          docker run --rm voltmem-sidecar:ci python -c "
+          import importlib.util
+          assert importlib.util.find_spec('torch') is None, 'torch must not be in :latest'
+          assert importlib.util.find_spec('sentence_transformers') is None
+          from voltmem.embeddings import EmbeddingSimilarity
+          sim = EmbeddingSimilarity()
+          assert sim.backend == 'fastembed', sim.backend
+          assert sim.model == 'sentence-transformers/all-MiniLM-L6-v2', sim.model
+          vec = sim.embed('voltmem ci embed probe')
+          assert len(vec) == 384, len(vec)
+          "
+
+      - name: Build slim image
+        run: docker build --build-arg EMBEDDINGS=0 -t voltmem-sidecar:slim-ci .
+
+      - name: Probe slim image stays hashing-only
+        run: |
+          docker run --rm voltmem-sidecar:slim-ci python -c "
+          import importlib.util
+          assert importlib.util.find_spec('torch') is None
+          assert importlib.util.find_spec('fastembed') is None
+          assert importlib.util.find_spec('sentence_transformers') is None
+          "
+
   lean-spec:
     runs-on: ubuntu-latest
     steps:

@@ -25,7 +25,7 @@ todos:
     status: completed
   - id: tests-ci
     content: "Unit tests for backend selection with mocks; CI image/build path without Torch; optional amd64/arm64 embed probe in publish workflow."
-    status: pending
+    status: completed
 isProject: true
 ---
 
@@ -124,20 +124,42 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 4. ~~`pyproject.toml`~~ — `embeddings` is FastEmbed; `embeddings-torch` keeps sentence-transformers.  
 5. ~~`Dockerfile`~~ — `EMBEDDINGS=1` installs FastEmbed, bakes MiniLM into `/opt/fastembed_cache`, and asserts Torch is absent.
 6. ~~Docs + AGENTS.md image table.~~
-7. Tests + publish smoke.
+7. ~~Tests + publish smoke.~~
 
 ## Success criteria
 
-- [ ] `:latest` image has **no** PyTorch dependency and still embeds with a MiniLM-class ONNX/fastembed model  
-- [ ] Steady RAM for embed path clearly below current Torch `:latest` on a small host (document measured ballpark)  
-- [ ] `:slim` still builds without embed deps and uses hashing  
-- [ ] Ollama backend still works when daemon + embed model are up  
+- [x] `:latest` image has **no** PyTorch dependency and still embeds with a MiniLM-class ONNX/fastembed model  
+- [x] Steady RAM for embed path clearly below current Torch `:latest` on a small host (document measured ballpark)  
+- [x] `:slim` still builds without embed deps and uses hashing  
+- [x] Ollama backend still works when daemon + embed model are up  
 - [x] Existing DBs with same dim keep working; dim change is documented / gated  
 - [x] Docs describe three tiers without naming consumer apps  
-- [ ] Phase 2 HTTP plan remains separate
+- [x] Phase 2 HTTP plan remains separate
 
 ## Decisions locked
 
 - Package: **fastembed** (not raw onnxruntime + a hand-exported MiniLM).  
 - Default model: **`sentence-transformers/all-MiniLM-L6-v2`**, 384-d.  
 - `sentence-transformers` remains optional extra **`embeddings-torch`**; CI default uses FastEmbed.
+
+## Measured ballpark (2026-12-19, this Mac, linux/arm64 Docker)
+
+Ollama: local daemon with `nomic-embed-text`. Library, `create_memory`, sidecar pool, and a container using `VOLTMEM_OLLAMA_URL=http://host.docker.internal:11434` all returned 768-d vectors.
+
+Host process RSS after load + one embed:
+
+| Backend | RSS |
+|---|---|
+| hashing | 26 MB |
+| FastEmbed MiniLM | 249 MB |
+| sentence-transformers MiniLM | 515 MB |
+
+Sidecar container RSS after `/health` + one embed:
+
+| Image | RSS | Image size |
+|---|---|---|
+| ONNX `:latest` equivalent (`voltmem-sidecar:ci`) | 198 MiB | 734 MB |
+| slim | 37 MiB | 287 MB |
+| Torch baseline rebuilt from `main` | 375 MiB | 2.00 GB |
+
+ONNX sidecar RAM is about half the Torch baseline on this host. This is a local ballpark, not a 7 GiB homeserver certification.

@@ -7,6 +7,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -48,6 +49,83 @@ def test_unknown_backend_raises():
         assert "not-a-backend" in str(exc)
         return
     raise AssertionError("unknown backend should raise RuntimeError")
+
+
+def _stub_embed(dim: int = 3):
+    def embed(text: str) -> list[float]:
+        return [0.1] * dim
+    return embed
+
+
+def test_auto_detect_prefers_fastembed_with_mocks():
+    seen: list[str] = []
+    original = EmbeddingSimilarity._make_backend
+
+    def wrapped(self, backend):
+        seen.append(backend)
+        if backend == "fastembed":
+            self.model = "mock-fastembed"
+            return _stub_embed()
+        raise AssertionError(f"auto-detect should stop at fastembed, tried {backend}")
+
+    with patch.object(EmbeddingSimilarity, "_make_backend", wrapped):
+        sim = EmbeddingSimilarity()
+    assert sim.backend == "fastembed"
+    assert seen == ["fastembed"]
+    # Keep the real helper reachable so a typo in the stub path is obvious.
+    assert callable(original)
+
+
+def test_auto_detect_falls_through_in_order_with_mocks():
+    seen: list[str] = []
+    original = EmbeddingSimilarity._make_backend
+
+    def wrapped(self, backend):
+        seen.append(backend)
+        if backend != "hashing":
+            raise RuntimeError(f"{backend} mocked unavailable")
+        return original(self, backend)
+
+    with patch.object(EmbeddingSimilarity, "_make_backend", wrapped):
+        sim = EmbeddingSimilarity()
+    assert sim.backend == "hashing"
+    assert seen == [
+        "fastembed",
+        "sentence-transformers",
+        "ollama",
+        "hashing",
+    ]
+
+
+def test_auto_detect_uses_sentence_transformers_before_ollama():
+    seen: list[str] = []
+
+    def wrapped(self, backend):
+        seen.append(backend)
+        if backend == "fastembed":
+            raise RuntimeError("fastembed mocked unavailable")
+        if backend == "sentence-transformers":
+            self.model = "mock-st"
+            return _stub_embed()
+        raise AssertionError(f"should not try {backend} after ST succeeds")
+
+    with patch.object(EmbeddingSimilarity, "_make_backend", wrapped):
+        sim = EmbeddingSimilarity()
+    assert sim.backend == "sentence-transformers"
+    assert seen == ["fastembed", "sentence-transformers"]
+
+
+def test_explicit_backend_does_not_fall_through():
+    def wrapped(self, backend):
+        raise RuntimeError(f"{backend} mocked unavailable")
+
+    with patch.object(EmbeddingSimilarity, "_make_backend", wrapped):
+        try:
+            EmbeddingSimilarity(backend="fastembed")
+        except RuntimeError as exc:
+            assert "fastembed" in str(exc)
+            return
+    raise AssertionError("explicit backend failure should not fall through")
 
 
 def test_auto_prefers_fastembed_when_installed():
@@ -150,6 +228,10 @@ if __name__ == "__main__":
     tests = [
         test_hashing_backend_is_explicit,
         test_unknown_backend_raises,
+        test_auto_detect_prefers_fastembed_with_mocks,
+        test_auto_detect_falls_through_in_order_with_mocks,
+        test_auto_detect_uses_sentence_transformers_before_ollama,
+        test_explicit_backend_does_not_fall_through,
         test_auto_prefers_fastembed_when_installed,
         test_create_memory_explicit_hashing_beats_env,
         test_create_memory_reads_embed_env,
