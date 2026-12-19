@@ -87,8 +87,9 @@ pip install voltmem[embeddings]
 # pip install -e ".[embeddings]"
 ```
 
-Core library has **zero required dependencies**. Embeddings extras pull in
-`sentence-transformers` (recommended). LangChain: `pip install -e ".[langchain]"`.
+Core library has **zero required dependencies**. The `embeddings` extra pulls in
+FastEmbed / ONNX MiniLM. `sentence-transformers` and the CrossEncoder verifier
+stay on `embeddings-torch`. LangChain: `pip install -e ".[langchain]"`.
 HTTP sidecar (FastAPI): `pip install -e ".[sidecar]"` — see [sidecar/README.md](sidecar/README.md).
 
 ---
@@ -193,7 +194,7 @@ flowchart LR
 ### Example results (reproducible)
 
 Run locally with `pip install -e ".[embeddings]"`. Embeddings:
-`sentence-transformers` (`all-MiniLM-L6-v2`).
+FastEmbed MiniLM (`all-MiniLM-L6-v2`, 384-d).
 
 **`examples/contradiction_demo.py`** — 5-turn script vs naive always-add:
 

@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: keep-torch-out-of-default
     content: "Cross-encoder / heavy ST paths stay optional extras — do not reintroduce Torch into :latest for verifier. Verifier stays Ollama/sleeptime as today."
-    status: pending
+    status: completed
   - id: docs-tags
     content: "SIDECAR.md + sidecar/README.md + AGENTS.md — :latest = ONNX MiniLM in-image; :slim = hashing; Ollama = opt-in local daemon. No consumer app names."
     status: pending

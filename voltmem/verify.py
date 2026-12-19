@@ -267,7 +267,7 @@ class CrossEncoderVerifier:
             except ImportError as exc:
                 raise ImportError(
                     "CrossEncoderVerifier needs sentence-transformers "
-                    "(pip install voltmem[embeddings])"
+                    "(pip install voltmem[embeddings-torch])"
                 ) from exc
             self._ce = CrossEncoder(self.model_name)
 

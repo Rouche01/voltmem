@@ -22,6 +22,10 @@ jobs:
       - name: Install package
         run: pip install -e ".[embeddings,sidecar]"
 
+      - name: Assert default extras stay Torch-free
+        run: |
+          python -c "import importlib.util; assert importlib.util.find_spec('torch') is None, 'torch must not be installed by embeddings+sidecar'; assert importlib.util.find_spec('sentence_transformers') is None, 'sentence-transformers stays on embeddings-torch'"
+
       - name: Run core tests
         run: python tests/test_voltmem.py
 

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from voltmem import create_memory  # noqa: E402
 from voltmem.embeddings import EmbeddingSimilarity  # noqa: E402
+from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier  # noqa: E402
 
 
 @contextmanager
@@ -94,6 +95,38 @@ def test_create_memory_auto_env_keeps_detect_order():
             assert sim.backend == "fastembed"
 
 
+def test_default_extras_keep_torch_optional():
+    import tomllib
+
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]
+    embeddings = " ".join(extras["embeddings"])
+    torch_extra = " ".join(extras["embeddings-torch"])
+    all_extra = " ".join(extras["all"])
+    assert "fastembed" in embeddings
+    assert "sentence-transformers" not in embeddings
+    assert "torch" not in embeddings
+    assert "sentence-transformers" in torch_extra
+    assert "fastembed" in all_extra
+    assert "sentence-transformers" not in all_extra
+    assert "torch" not in all_extra
+
+
+def test_auto_verifier_stays_on_ollama_llm():
+    with create_memory(
+        ":memory:", embeddings=True, embed_backend="hashing"
+    ) as mem:
+        assert isinstance(mem.layer._link_verifier, LLMLinkVerifier)
+        assert not isinstance(mem.layer._link_verifier, CrossEncoderVerifier)
+
+
+def test_cross_encoder_asks_for_embeddings_torch_extra():
+    src = (ROOT / "voltmem" / "verify.py").read_text()
+    assert "pip install voltmem[embeddings-torch]" in src
+    assert "pip install voltmem[embeddings]" not in src
+
+
 def test_sidecar_pool_honors_embed_env():
     from sidecar.memory_pool import MemoryPool
 
@@ -121,6 +154,9 @@ if __name__ == "__main__":
         test_create_memory_explicit_hashing_beats_env,
         test_create_memory_reads_embed_env,
         test_create_memory_auto_env_keeps_detect_order,
+        test_default_extras_keep_torch_optional,
+        test_auto_verifier_stays_on_ollama_llm,
+        test_cross_encoder_asks_for_embeddings_torch_extra,
         test_sidecar_pool_honors_embed_env,
     ]
     passed = failed = 0
