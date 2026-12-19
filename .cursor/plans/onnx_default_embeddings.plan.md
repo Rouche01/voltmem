@@ -3,11 +3,11 @@ name: ONNX / fastembed default embeddings
 overview: "Replace PyTorch + sentence-transformers as the default in-image embedder with an ONNX/fastembed-style MiniLM path so :latest stays batteries-included and homeserver-friendly. Keep :slim as hashing. Keep Ollama as an opt-in backend (unchanged API). Generic OpenAI-style HTTP embeddings is a separate follow-up plan."
 todos:
   - id: choose-stack
-    content: "Pick concrete stack (e.g. fastembed + ONNX Runtime) and pin default model (prefer same family/dim as all-MiniLM-L6-v2 / 384-d unless migration story is explicit)."
-    status: pending
+    content: "Locked: fastembed>=0.9.1,<0.11 + ONNX Runtime CPU; default model sentence-transformers/all-MiniLM-L6-v2 (384-d). Do not use FastEmbed's BGE default. Keep sentence-transformers as optional embeddings-torch extra."
+    status: completed
   - id: backend-fastembed
     content: "Add EmbeddingSimilarity backend (e.g. fastembed) in voltmem/embeddings.py; auto-detect order: fastembed → sentence-transformers (compat) → ollama → hashing. Verbose probe stays."
-    status: pending
+    status: completed
   - id: extras-dockerfile
     content: "pyproject embeddings extra → ONNX/fastembed (no Torch). Dockerfile EMBEDDINGS=1 installs that extra; drop CPU Torch install. EMBEDDINGS=0 unchanged (:slim hashing). Multi-arch amd64+arm64 smoke."
     status: pending
@@ -62,6 +62,24 @@ Same product job as today: text → vectors → VoltMem ranking. **Swap the infe
 | Changing hashing scorer behavior for `:slim` | Already correct |
 | Silently changing vector dimensionality | Breaks existing SQLite indexes |
 
+## Locked stack
+
+Recorded 2026-12-19 on branch `onnx-default-embeddings`.
+
+| Decision | Lock |
+|---|---|
+| Stack | **`fastembed` + ONNX Runtime CPU**. CPU package is `fastembed`; do not install `fastembed-gpu`. |
+| Package pin | **`fastembed>=0.9.1,<0.11`**. 0.9.1 keeps library `requires-python >=3.10`; 0.10.0 requires Python `>=3.11`. |
+| Default model | **`sentence-transformers/all-MiniLM-L6-v2`**, **384-d**, Apache-2.0, ~0.09 GB ONNX (`Qdrant/all-MiniLM-L6-v2-onnx`). |
+| Must pass model name | FastEmbed’s own default is `BAAI/bge-small-en-v1.5`. VoltMem must set MiniLM explicitly. BGE is also 384-d but a different vector space. |
+| Extra layout | `embeddings` → FastEmbed (no Torch). Keep `sentence-transformers` as optional **`embeddings-torch`** for experiments and the compat backend. |
+| Cache | First load downloads model files. Sidecar sets a persistent **`FASTEMBED_CACHE_PATH`** (bake or persist MiniLM; do not rely on the temp-dir default). |
+| Python / platforms | CI 3.11/3.12 and Docker 3.12 are in range. ONNX Runtime wheels exist for linux amd64/arm64 and macOS arm64. |
+
+Existing DBs stay on MiniLM-L6-v2 / 384-d. A later model swap still requires a re-embed even when dim is unchanged.
+
+Local MiniLM probe (2026-12-19): sentence-transformers vs FastEmbed same-text cosine was **1.000000** on five sample strings; pairwise scores matched. Existing 384-d MiniLM indexes can keep working across the runtime swap.
+
 ## Design notes
 
 ### Runtime vs model
@@ -78,7 +96,7 @@ Today: `sentence-transformers` → `ollama` → `hashing`.
 
 Target `auto`:
 
-1. `fastembed` (or chosen ONNX stack) when installed  
+1. `fastembed` when installed  
 2. `sentence-transformers` if still installed (compat / extras)  
 3. `ollama` when daemon + model respond to probe  
 4. `hashing` always  
@@ -98,8 +116,8 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 
 ## Implementation sketch
 
-1. Research pin: package versions, default model id, embedding dim, license/cache behavior on first start.  
-2. `voltmem/embeddings.py` — new backend + probe; env/ctor for backend + model.  
+1. ~~Research pin~~ — locked above. MiniLM cosine probe passed.  
+2. ~~`voltmem/embeddings.py`~~ — FastEmbed backend + auto-detect order landed. Env/ctor wiring is the sidecar-env item.  
 3. `create_memory` / sidecar — plumb env (`VOLTMEM_EMBED_BACKEND`, `VOLTMEM_EMBED_MODEL`, existing `ollama_url` if exposed).  
 4. `pyproject.toml` — `embeddings` extra without Torch; optional `embeddings-torch` for legacy.  
 5. `Dockerfile` — remove Torch layer for `EMBEDDINGS=1`.  
@@ -116,8 +134,8 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 - [ ] Docs describe three tiers without naming consumer apps  
 - [ ] Phase 2 HTTP plan remains separate
 
-## Decisions to lock in implementation
+## Decisions locked
 
-- Exact package (fastembed vs raw onnxruntime + exported MiniLM).  
-- Default model id and dim (match current MiniLM-L6-v2 if possible).  
-- Whether `sentence-transformers` remains an optional extra or is dropped from CI default.
+- Package: **fastembed** (not raw onnxruntime + a hand-exported MiniLM).  
+- Default model: **`sentence-transformers/all-MiniLM-L6-v2`**, 384-d.  
+- `sentence-transformers` remains optional extra **`embeddings-torch`**; CI default uses FastEmbed.
