@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 from typing import Union
@@ -30,12 +31,19 @@ class MemoryPool:
         clf: Classifier | str = (
             classifier if classifier is not None else "heuristic"
         )
+        ollama_url = (
+            os.environ.get("VOLTMEM_OLLAMA_URL", "").strip()
+            or "http://localhost:11434"
+        )
         self._root = create_memory(
             db_path,
             user_id="__sidecar__",
             embeddings=embeddings,
             classifier=clf,
             verify_on_write=verify_on_write,
+            ollama_url=ollama_url,
+            embed_backend=os.environ.get("VOLTMEM_EMBED_BACKEND"),
+            embed_model=os.environ.get("VOLTMEM_EMBED_MODEL"),
         )
         # Same classifier the layer uses — keeps message-list extract aligned.
         layer_clf = self._root.layer._extractor

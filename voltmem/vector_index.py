@@ -32,6 +32,13 @@ def _configure_sqlite(conn: sqlite3.Connection, db_path: str | Path) -> None:
     conn.execute("PRAGMA synchronous=NORMAL")
 
 
+def _dim_mismatch_error(stored: int, got: int, *, action: str) -> ValueError:
+    return ValueError(
+        f"vector dim mismatch: index has {stored}-d vectors, "
+        f"{action} used {got}-d. Re-embed existing memories or start a new database."
+    )
+
+
 def cosine_similarity(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
@@ -90,6 +97,13 @@ class BruteForceVectorIndex:
     def __init__(self) -> None:
         # (namespace, item_id) -> (domain, event_id, vector)
         self._rows: dict[tuple[str, str], tuple[str, str | None, list[float]]] = {}
+        self._dim: int | None = None
+
+    def _require_dim(self, dim: int, *, action: str) -> None:
+        if self._dim is None:
+            return
+        if dim != self._dim:
+            raise _dim_mismatch_error(self._dim, dim, action=action)
 
     def upsert(
         self,
@@ -100,15 +114,21 @@ class BruteForceVectorIndex:
         *,
         event_id: str | None = None,
     ) -> None:
+        self._require_dim(len(vector), action="upsert")
         self._rows[(namespace, item_id)] = (domain, event_id, list(vector))
+        self._dim = len(vector)
 
     def delete(self, item_id: str, namespace: str) -> None:
         self._rows.pop((namespace, item_id), None)
+        if not self._rows:
+            self._dim = None
 
     def delete_namespace(self, namespace: str) -> None:
         keys = [k for k in self._rows if k[0] == namespace]
         for key in keys:
             del self._rows[key]
+        if not self._rows:
+            self._dim = None
 
     def delete_domain(self, namespace: str, domain: str) -> None:
         keys = [
@@ -117,6 +137,8 @@ class BruteForceVectorIndex:
         ]
         for key in keys:
             del self._rows[key]
+        if not self._rows:
+            self._dim = None
 
     def search(
         self,
@@ -127,6 +149,7 @@ class BruteForceVectorIndex:
         domain: str | None = None,
         event_id: str | None = None,
     ) -> list[tuple[str, float]]:
+        self._require_dim(len(query_vector), action="search")
         scored: list[tuple[str, float]] = []
         for (ns, item_id), (dom, ev, vec) in self._rows.items():
             if ns != namespace:
@@ -171,6 +194,29 @@ class SqliteVectorIndex:
         self._conn.executescript(_CREATE_VECTORS)
         self._migrate()
         self._conn.commit()
+        self._assert_single_dim()
+
+    def _stored_dims(self) -> list[int]:
+        rows = self._conn.execute(
+            "SELECT DISTINCT dim FROM memory_vectors"
+        ).fetchall()
+        return [int(r[0]) for r in rows]
+
+    def _assert_single_dim(self) -> None:
+        dims = self._stored_dims()
+        if len(dims) > 1:
+            raise ValueError(
+                "vector index already mixes dimensions "
+                f"{sorted(dims)}. Re-embed existing memories or start a new database."
+            )
+
+    def _require_dim(self, dim: int, *, action: str) -> None:
+        dims = self._stored_dims()
+        if not dims:
+            return
+        stored = dims[0]
+        if dim != stored:
+            raise _dim_mismatch_error(stored, dim, action=action)
 
     def _migrate(self) -> None:
         cols = {
@@ -195,6 +241,7 @@ class SqliteVectorIndex:
         *,
         event_id: str | None = None,
     ) -> None:
+        self._require_dim(len(vector), action="upsert")
         blob = pack_vector(vector)
         self._conn.execute(
             """
@@ -240,6 +287,7 @@ class SqliteVectorIndex:
         domain: str | None = None,
         event_id: str | None = None,
     ) -> list[tuple[str, float]]:
+        self._require_dim(len(query_vector), action="search")
         clauses = ["namespace=?"]
         params: list[object] = [namespace]
         if domain is not None:

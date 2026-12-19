@@ -87,8 +87,9 @@ pip install voltmem[embeddings]
 # pip install -e ".[embeddings]"
 ```
 
-Core library has **zero required dependencies**. Embeddings extras pull in
-`sentence-transformers` (recommended). LangChain: `pip install -e ".[langchain]"`.
+Core library has **zero required dependencies**. The `embeddings` extra pulls in
+FastEmbed / ONNX MiniLM. `sentence-transformers` and the CrossEncoder verifier
+stay on `embeddings-torch`. LangChain: `pip install -e ".[langchain]"`.
 HTTP sidecar (FastAPI): `pip install -e ".[sidecar]"` — see [sidecar/README.md](sidecar/README.md).
 
 ---
@@ -146,6 +147,12 @@ Advanced: `mem.layer` exposes `MemoryLayer` for low-level `observe()` / `write()
 embedder is present (`"off"` restores full-scan retrieval). VoltMem always applies
 volatility re-ranking on top of vector candidates — not raw ANN results.
 
+Default embeddings are MiniLM-L6-v2 at 384-d, whether the runtime is FastEmbed
+or sentence-transformers. Existing 384-d MiniLM databases keep working across
+that runtime swap. Changing the embed model, or switching to a different
+dimension (hashing defaults to 256-d; Ollama models often differ), needs a
+re-embed or a new database. The vector index rejects mixed dimensions.
+
 With embeddings on (the `create_memory` default), a local verifier is attached
 for sleeptime `reconcile_twins`. Live `remember()` / `add()` use millisecond
 heuristic cards and insert grey frames as twins. Pass `verify_on_write=True`
@@ -187,7 +194,7 @@ flowchart LR
 ### Example results (reproducible)
 
 Run locally with `pip install -e ".[embeddings]"`. Embeddings:
-`sentence-transformers` (`all-MiniLM-L6-v2`).
+FastEmbed MiniLM (`all-MiniLM-L6-v2`, 384-d).
 
 **`examples/contradiction_demo.py`** — 5-turn script vs naive always-add:
 

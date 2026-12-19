@@ -24,7 +24,7 @@ _SHARED_SIM: EmbeddingSimilarity | None = None
 def shared_similarity() -> EmbeddingSimilarity:
     global _SHARED_SIM
     if _SHARED_SIM is None:
-        _SHARED_SIM = EmbeddingSimilarity(backend="sentence-transformers")
+        _SHARED_SIM = EmbeddingSimilarity()
     return _SHARED_SIM
 
 

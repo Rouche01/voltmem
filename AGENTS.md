@@ -40,6 +40,7 @@ VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_sidecar.py
 VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_maintenance_scheduler.py
 python tests/test_vector_index.py
 python tests/test_classifiers.py
+python tests/test_embeddings.py
 ```
 
 TypeScript (CI uses Node 22):
@@ -94,21 +95,24 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 
 ## Invariants
 
-- **Core stays dependency-free.** `sentence-transformers`, FastAPI, LangChain, and httpx live in extras in `pyproject.toml`. Do not add them to `[project].dependencies`.
+- **Core stays dependency-free.** `fastembed`, `sentence-transformers`, FastAPI, LangChain, and httpx live in extras in `pyproject.toml`. Do not add them to `[project].dependencies`.
+- **Default embeddings stay Torch-free.** `embeddings` is FastEmbed. `sentence-transformers` and CrossEncoder live on `embeddings-torch`. `:latest` must not install Torch for the verifier. Auto `link_verifier` stays the Ollama LLM path; sleeptime `reconcile_twins` is unchanged.
 - **Scoring and Lean move together.** A change to `voltmem/scoring.py` needs the matching kernel in `lean/VoltMem/ControlLaw.lean`, a green `lake build`, and `tests/test_lean_oracle.py`. `#guard` cases in `lean/VoltMem/Oracle.lean` are locks. Do not retune constants to make one battery pass while the spec disagrees.
 - **Default law is composite.** `"homeostatic"` and `"current"` stay available. Do not silently change the default.
 - **False merge is worse than a missed link.** Grey frames insert as twins. Live `add()` / `remember()` stay on the heuristic path unless `verify_on_write=True` or `VOLTMEM_VERIFY_ON_WRITE=1`. Twin cleanup is sleeptime `reconcile_twins`.
 - **Tenant is the isolation boundary.** Python `user_id` and HTTP `{tenant_id}` are the same id, stored as SQLite `namespace`. A domain is a fact kind plus a volatility prior inside one tenant. Say tenant in docs and the memory browser. `/v1/users/{id}` is a deprecated alias of `/v1/tenants/{id}`.
 - **One sidecar process, one profile.** `VOLTMEM_PROFILE` (default `default`: library priors + heuristic classifier) plus optional `VOLTMEM_DOMAINS_FILE`. App-specific domains belong in the domains file, not in library code.
 - **Search is not raw ANN.** Vector candidates are re-ranked with volatility. Keyword-only mode uses the threshold ladder and can false-merge. The shipped claim is embeddings plus sidecar sleeptime.
+- **One vector dim per database.** Default MiniLM is 384-d. The index rejects mixed dimensions. A model or dim change needs a re-embed or a new DB.
 - **File databases use WAL.** HTTP and the maintenance daemon share one SQLite file. Do not open it in a mode that breaks that.
 
 ## Sidecar images
 
 `Dockerfile` build-arg `EMBEDDINGS`:
 
-- `1` (default): sentence-transformers + CPU PyTorch (not CUDA), tag `:latest` / version pin
+- `1` (default): FastEmbed + ONNX MiniLM (CPU, no PyTorch), tag `:latest` / version pin
 - `0`: hashing scorer, tag `:slim` / `:<version>-slim`
+- Ollama embeddings: opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`). Not packed into either image.
 
 Publish workflow: `.github/workflows/publish-sidecar.yml`, on tags `sidecar-v*` — multi-arch (`linux/amd64`, `linux/arm64`). `GET /health` and `GET /ui` stay unauthenticated. `/v1/*` requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
 

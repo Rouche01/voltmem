@@ -15,10 +15,12 @@ retrieval:
 
 Backend auto-detection (first that works wins), overridable via backend=...:
 
-  1. "sentence-transformers"  — local, high quality (all-MiniLM-L6-v2 by default)
-  2. "ollama"                 — local daemon at http://localhost:11434
+  1. "fastembed"              — local ONNX MiniLM
+                               (sentence-transformers/all-MiniLM-L6-v2 by default)
+  2. "sentence-transformers"  — local compat path (all-MiniLM-L6-v2 by default)
+  3. "ollama"                 — local daemon at http://localhost:11434
                                (nomic-embed-text by default)
-  3. "hashing"               — deterministic, dependency-free fallback so the
+  4. "hashing"               — deterministic, dependency-free fallback so the
                                library and benchmarks ALWAYS run offline. Lower
                                quality (bag-of-hashed-tokens), but reproducible.
 
@@ -69,7 +71,7 @@ class EmbeddingSimilarity:
         # actually produce an embedding (a running Ollama daemon with no embed
         # model pulled, for example, must NOT win — it 404s on first use).
         candidates = [backend] if backend else [
-            "sentence-transformers", "ollama", "hashing"]
+            "fastembed", "sentence-transformers", "ollama", "hashing"]
         errors = []
         user_model = model
         for cand in candidates:
@@ -93,6 +95,18 @@ class EmbeddingSimilarity:
                            "\n  ".join(errors))
 
     def _make_backend(self, backend: str) -> Callable[[str], list[float]]:
+        if backend == "fastembed":
+            from fastembed import TextEmbedding
+            model_name = self.model or "sentence-transformers/all-MiniLM-L6-v2"
+            embedder = TextEmbedding(model_name=model_name)
+            self.model = model_name
+
+            def embed(text: str) -> list[float]:
+                vec = next(embedder.embed([text]))
+                return [float(x) for x in vec]
+
+            return embed
+
         if backend == "sentence-transformers":
             from sentence_transformers import SentenceTransformer
             model_name = self.model or "all-MiniLM-L6-v2"
@@ -128,6 +142,9 @@ class EmbeddingSimilarity:
                 raise last_err  # type: ignore[misc]
 
             return embed
+
+        if backend != "hashing":
+            raise ValueError(f"Unknown embedding backend {backend!r}")
 
         # ── hashing fallback ──────────────────────────────────────────────────
         self.model = self.model or f"hashing-{self.dim}"

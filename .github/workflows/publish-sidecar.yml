@@ -76,3 +76,30 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha,scope=${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+
+      - name: Probe amd64 and arm64 images
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EMBEDDINGS: ${{ matrix.embeddings }}
+        run: |
+          set -eu
+          IMAGE_TAG=$(echo "$TAGS" | cut -d, -f1)
+          for platform in linux/amd64 linux/arm64; do
+            if [ "$EMBEDDINGS" = "1" ]; then
+              docker run --rm --platform "$platform" "$IMAGE_TAG" python -c "
+          import importlib.util
+          assert importlib.util.find_spec('torch') is None, 'torch must not be in the full image'
+          from voltmem.embeddings import EmbeddingSimilarity
+          sim = EmbeddingSimilarity()
+          assert sim.backend == 'fastembed', sim.backend
+          vec = sim.embed('voltmem publish embed probe')
+          assert len(vec) == 384, len(vec)
+          "
+            else
+              docker run --rm --platform "$platform" "$IMAGE_TAG" python -c "
+          import importlib.util
+          assert importlib.util.find_spec('torch') is None
+          assert importlib.util.find_spec('fastembed') is None
+          "
+            fi
+          done

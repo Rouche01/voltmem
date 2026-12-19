@@ -199,6 +199,43 @@ def test_vector_index_off_preserves_behavior():
         assert len(mem._active(domain="location")) == 1
 
 
+def _assert_dim_mismatch(fn):
+    try:
+        fn()
+    except ValueError as exc:
+        assert "vector dim mismatch" in str(exc)
+        return
+    raise AssertionError("mixed vector dims should raise ValueError")
+
+
+def test_sqlite_index_rejects_mixed_dims():
+    idx = SqliteVectorIndex(":memory:")
+    idx.upsert("a", "u1", "location", [1.0, 0.0, 0.0])
+    _assert_dim_mismatch(
+        lambda: idx.upsert("b", "u1", "location", [1.0, 0.0])
+    )
+    _assert_dim_mismatch(
+        lambda: idx.search([1.0, 0.0], "u1", top_k=5)
+    )
+    hits = idx.search([1.0, 0.0, 0.0], "u1", top_k=5)
+    assert hits[0][0] == "a"
+    idx.delete("a", "u1")
+    idx.upsert("c", "u1", "location", [1.0, 0.0])
+    idx.close()
+
+
+def test_brute_index_rejects_mixed_dims():
+    idx = BruteForceVectorIndex()
+    idx.upsert("a", "u1", "location", [1.0, 0.0, 0.0])
+    _assert_dim_mismatch(
+        lambda: idx.upsert("b", "u1", "location", [0.0, 1.0])
+    )
+    idx.delete("a", "u1")
+    idx.upsert("b", "u1", "location", [0.0, 1.0])
+    hits = idx.search([0.0, 1.0], "u1", top_k=1)
+    assert hits[0][0] == "b"
+
+
 if __name__ == "__main__":
     tests = [
         test_brute_force_search_orders_by_similarity,
@@ -213,6 +250,8 @@ if __name__ == "__main__":
         test_supersede_removes_old_vector,
         test_remove_and_clear_drop_vectors,
         test_vector_index_off_preserves_behavior,
+        test_sqlite_index_rejects_mixed_dims,
+        test_brute_index_rejects_mixed_dims,
     ]
     passed = failed = 0
     for t in tests:
