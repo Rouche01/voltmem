@@ -10,7 +10,7 @@ description: >-
 
 Three independent version lines. Never assume “all” unless the user says so.
 
-Helper: `python scripts/release.py`. Dry-run is the default. Mutating steps need an explicit flag: `bump --write`, `tag --apply`, `push --push`. Still wait for the user to OK versions, commit, and push.
+Helper: `python scripts/release.py`. Dry-run is the default. Mutating steps need an explicit flag: `bump --write`, `tag --apply`, `push --push`, `github --apply`. Still wait for the user to OK versions, commit, and push.
 
 ## 1. Confirm scope
 
@@ -54,6 +54,7 @@ Propose versions; wait for user OK before tagging or pushing.
 2. Commit (only if user asked to commit)  
 3. **Push `main` first**  
 4. Create and push the version tag  
+5. For a Python `vX.Y.Z` tag, create the matching GitHub Release  
 
 Never tag a commit that is not on remote `main`. Tag-before-push caused empty/wrong publishes — if that happens and the version never landed on the registry, delete/retag or bump patch; if it landed, bump patch and new tag.
 
@@ -65,6 +66,7 @@ Never tag a commit that is not on remote `main`. Tag-before-push caused empty/wr
 - [ ] Update README badge / quickstart version only if public quickstart table needs it
 - [ ] Commit + push `main`
 - [ ] `git tag vX.Y.Z && git push origin vX.Y.Z`
+- [ ] Create the GitHub Release for `vX.Y.Z` (`python scripts/release.py github --python X.Y.Z --title "…" --notes "…" --apply`)
 - [ ] Tag must match `pyproject.toml` or workflow fails
 - [ ] OIDC trusted publisher required (see `AGENTS.md` Releases). On auth failure: configure PyPI publisher, then re-run job / workflow_dispatch — no new tag if version never uploaded
 
@@ -97,6 +99,7 @@ python scripts/release.py bump --python X.Y.Z --client A.B.C --changelog "…" -
 python scripts/release.py push --push
 python scripts/release.py tag --python X.Y.Z --client A.B.C --sidecar P.Q.R --apply
 python scripts/release.py push --python X.Y.Z --client A.B.C --sidecar P.Q.R --push
+python scripts/release.py github --python X.Y.Z --title "vX.Y.Z — …" --notes "…" --apply
 ```
 
 Manual fallback after bumps committed and `main` pushed:
@@ -118,6 +121,7 @@ Push tags in any order; workflows are independent. Prefer one commit that bumps 
 - Link failed Actions runs; suggest trusted-publisher fix before inventing token auth.
 - Point at `AGENTS.md` Releases for publisher field tables; keep this skill as the runbook.
 - Prefer `python scripts/release.py` for inspect/bump/tag/push checks. Do not pass `--write`, `--apply`, `--commit`, or `--push` unless the user asked.
+- GitHub Releases track Python `vX.Y.Z` tags. Client and sidecar tags do not get a GitHub Release.
 
 ## 7. Verify
 

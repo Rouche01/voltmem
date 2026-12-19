@@ -4,6 +4,8 @@ Dry-run is the default. Mutating commands require an explicit flag:
 bump --write, tag --apply, push --push. Tag requires the target commit
 to already be on origin/main. `push --push` with no versions sends main
 only, so tags can be created after remote main contains the bump.
+GitHub Releases track Python `vX.Y.Z` tags; `github --apply` creates one
+after that tag is on origin.
 
 Surfaces stay independent: python/pypi, client/npm, sidecar. Sidecar has
 no version file; the tag is the version.
@@ -577,6 +579,81 @@ def cmd_push(args: argparse.Namespace) -> int:
     if tags:
         git_push(args.repo, *tags)
         print("pushed tags")
+        if "python" in versions:
+            print(
+                "next: python scripts/release.py github "
+                f"--python {versions['python']} --notes '...' --apply"
+            )
+    return 0
+
+
+def github_release_exists(tag: str) -> bool:
+    proc = subprocess.run(
+        ["gh", "release", "view", tag],
+        capture_output=True,
+        text=True,
+    )
+    return proc.returncode == 0
+
+
+def cmd_github(args: argparse.Namespace) -> int:
+    maybe_fetch(args.repo, args.offline)
+    versions = requested_versions(args)
+    if "python" not in versions:
+        raise ReleaseError("github needs --python; GitHub Releases track vX.Y.Z tags")
+    extra = [name for name in versions if name != "python"]
+    if extra:
+        raise ReleaseError("github creates a release for the Python tag only")
+    version = versions["python"]
+    matching_file_versions(args.repo, {"python": version})
+    tag = tag_name("python", version)
+    if not tag_exists(args.repo, tag):
+        raise ReleaseError(f"local tag {tag} is missing")
+    if not args.offline and not remote_tag_exists(args.repo, tag):
+        raise ReleaseError(f"tag {tag} is not on origin; push tags first")
+    title = args.title or f"v{version}"
+    notes = (args.notes or "").strip()
+    print("github release:")
+    print(f"  tag: {tag}")
+    print(f"  title: {title}")
+    if notes:
+        print("  notes: provided")
+    else:
+        print("  notes: missing")
+    if not args.apply:
+        print("dry-run: re-run with --apply --notes ... to create the GitHub Release")
+        return 0
+    if not notes:
+        raise ReleaseError("github --apply needs --notes")
+    gh = subprocess.run(["gh", "--version"], capture_output=True, text=True)
+    if gh.returncode != 0:
+        raise ReleaseError("gh is required to create a GitHub Release")
+    if github_release_exists(tag):
+        raise ReleaseError(f"GitHub Release {tag} already exists")
+    create = [
+        "gh",
+        "release",
+        "create",
+        tag,
+        "--verify-tag",
+        "--title",
+        title,
+        "--notes",
+        notes,
+    ]
+    if last_tag_version(args.repo, "python") == version:
+        create.append("--latest")
+    proc = subprocess.run(
+        create,
+        cwd=args.repo,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        raise ReleaseError(f"gh release create failed: {detail}")
+    sys.stdout.write(proc.stdout)
+    print(f"created GitHub Release {tag}")
     return 0
 
 
@@ -642,6 +719,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_version_flags(push)
     push.add_argument("--push", action="store_true", help="actually push (default is dry-run)")
     push.set_defaults(func=cmd_push)
+
+    github = sub.add_parser("github", help="create a GitHub Release for a Python tag")
+    add_version_flags(github)
+    github.add_argument("--title", default="", help="GitHub Release title")
+    github.add_argument("--notes", default="", help="GitHub Release notes")
+    github.add_argument("--apply", action="store_true", help="create the release (default is dry-run)")
+    github.set_defaults(func=cmd_github)
 
     watch = sub.add_parser("watch", help="list recent publish workflow runs")
     add_version_flags(watch)
