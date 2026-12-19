@@ -222,6 +222,30 @@ def test_tag_and_push_order():
         remote_tags = git(origin, "tag", "-l").stdout
         assert "v0.6.0" in remote_tags
         assert "sidecar-v0.9.0" in remote_tags
+        assert "github --python 0.6.0" in pushed.stdout
+
+
+def test_github_release_requires_python_tag_and_notes():
+    with tempfile.TemporaryDirectory() as raw:
+        repo, _origin = init_repo(Path(raw))
+        sidecar_only = run_release(repo, "github", "--offline", "--sidecar", "0.9.0")
+        assert sidecar_only.returncode == 1
+        assert "needs --python" in sidecar_only.stderr
+
+        missing_tag = run_release(repo, "github", "--offline", "--python", "0.5.0")
+        assert missing_tag.returncode == 0, missing_tag.stderr
+        assert "dry-run" in missing_tag.stdout
+        assert "tag: v0.5.0" in missing_tag.stdout
+
+        apply_without_notes = run_release(
+            repo, "github", "--offline", "--python", "0.5.0", "--apply"
+        )
+        assert apply_without_notes.returncode == 1
+        assert "needs --notes" in apply_without_notes.stderr
+
+        unreleased = run_release(repo, "github", "--offline", "--python", "0.6.0")
+        assert unreleased.returncode == 1
+        assert "pyproject.toml is 0.5.0" in unreleased.stderr
 
 
 def test_tag_mismatch_with_version_file():
@@ -241,6 +265,7 @@ if __name__ == "__main__":
         test_rejects_downgrade_and_existing_sidecar_tag,
         test_tag_refuses_dirty_non_main_and_unpushed,
         test_tag_and_push_order,
+        test_github_release_requires_python_tag_and_notes,
         test_tag_mismatch_with_version_file,
     ]
     for test in tests:

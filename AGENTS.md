@@ -65,7 +65,7 @@ There is no pytest runner. Each test file is a script. CI is `.github/workflows/
 ## Releases
 
 Agent runbook: `.cursor/skills/voltmem-release/SKILL.md` (selective or all-surface release).
-Helper: `python scripts/release.py status` (dry-run default; `--write` / `--apply` / `--push` to mutate).
+Helper: `python scripts/release.py status` (dry-run default; `--write` / `--apply` / `--push` to mutate). GitHub Releases are created with `python scripts/release.py github --python X.Y.Z --notes "…" --apply`.
 
 Three version lines, three tags. Bump the version file, commit to `main`, then push the matching tag:
 
@@ -77,7 +77,7 @@ Three version lines, three tags. Bump the version file, commit to `main`, then p
 
 PyPI and npm use OIDC trusted publishing (`environment: release`). No `TWINE_PASSWORD` / `NPM_TOKEN` secrets. Sidecar pushes to GHCR (`:X.Y.Z` / `:latest` and `:X.Y.Z-slim` / `:slim`).
 
-**Order:** bump version → commit → push `main` → push the version tag. Retagging after a failed publish is fine if that version never landed on the registry; otherwise bump the patch (e.g. `0.5.0` → `0.5.1`).
+**Order:** bump version → commit → push `main` → push the version tag. For Python, also create the GitHub Release for `vX.Y.Z`. Retagging after a failed publish is fine if that version never landed on the registry; otherwise bump the patch (e.g. `0.5.0` → `0.5.1`).
 
 ### PyPI trusted publisher (one-time)
 
