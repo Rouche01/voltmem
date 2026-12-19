@@ -68,6 +68,9 @@ python -m sidecar
 |---|---|---|
 | `VOLTMEM_DB_PATH` | `voltmem_sidecar.db` | SQLite path (use `/data/voltmem.db` in Docker). File DBs use WAL automatically. |
 | `VOLTMEM_EMBEDDINGS` | `1` (truthy) | `0`/`false` disables embedder (hashing fallback) |
+| `VOLTMEM_EMBED_BACKEND` | `auto` | `auto`, `fastembed`, `sentence-transformers`, `ollama`, or `hashing`. Default auto prefers FastEmbed when installed. |
+| `VOLTMEM_EMBED_MODEL` | backend default | Embed model id. FastEmbed default is `sentence-transformers/all-MiniLM-L6-v2`. |
+| `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. |
 | `VOLTMEM_API_KEY` | _(empty)_ | When set, require matching `X-API-Key` on `/v1/*` |
 | `VOLTMEM_PROFILE` | `default` | Built-in domain registry and classifier. One process, one profile. App kinds via `VOLTMEM_DOMAINS_FILE`. |
 | `VOLTMEM_DOMAINS_FILE` | _(unset)_ | JSON file merged at startup: `domains` (`name`, `volatility`, optional `slot`) and optional `keywords`. Keyword hints run before the profile classifier. |

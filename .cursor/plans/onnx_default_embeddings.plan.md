@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: sidecar-env
     content: "Optional VOLTMEM_EMBED_BACKEND=auto|fastembed|sentence-transformers|ollama|hashing and VOLTMEM_EMBED_MODEL; wire create_memory / sidecar app. Default auto prefers fastembed when installed."
-    status: pending
+    status: completed
   - id: dim-compat
     content: "Document vector dim compatibility; if default model/dim changes, require re-embed or version note. Do not silently mix dims in SqliteVectorIndex."
     status: pending
@@ -118,7 +118,7 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 
 1. ~~Research pin~~ — locked above. MiniLM cosine probe passed.  
 2. ~~`voltmem/embeddings.py`~~ — FastEmbed backend + auto-detect order landed. Env/ctor wiring is the sidecar-env item.  
-3. `create_memory` / sidecar — plumb env (`VOLTMEM_EMBED_BACKEND`, `VOLTMEM_EMBED_MODEL`, existing `ollama_url` if exposed).  
+3. ~~`create_memory` / sidecar~~ — `VOLTMEM_EMBED_BACKEND` / `VOLTMEM_EMBED_MODEL` wired; sidecar also reads `VOLTMEM_OLLAMA_URL`.  
 4. ~~`pyproject.toml`~~ — `embeddings` is FastEmbed; `embeddings-torch` keeps sentence-transformers.  
 5. ~~`Dockerfile`~~ — `EMBEDDINGS=1` installs FastEmbed, bakes MiniLM into `/opt/fastembed_cache`, and asserts Torch is absent.
 6. Docs + AGENTS.md image table.  

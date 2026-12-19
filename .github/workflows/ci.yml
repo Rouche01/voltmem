@@ -52,6 +52,9 @@ jobs:
       - name: Run classifier tests
         run: python tests/test_classifiers.py
 
+      - name: Run embedding backend tests
+        run: python tests/test_embeddings.py
+
       - name: Custom classifier demo smoke test
         run: python examples/custom_classifier.py
 

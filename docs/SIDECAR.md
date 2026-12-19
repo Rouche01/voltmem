@@ -137,9 +137,14 @@ pip install "voltmem[sidecar,embeddings]"   # or: pip install -e ".[sidecar,embe
 export VOLTMEM_API_KEY=replace-me
 export VOLTMEM_DB_PATH=./voltmem_sidecar.db
 export VOLTMEM_EMBEDDINGS=1
+# optional: VOLTMEM_EMBED_BACKEND=auto|fastembed|sentence-transformers|ollama|hashing
+# optional: VOLTMEM_EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2
+# optional: VOLTMEM_OLLAMA_URL=http://localhost:11434
 python -m sidecar
 # listens on 0.0.0.0:8080 by default
 ```
+
+Default `VOLTMEM_EMBED_BACKEND=auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` overrides the backend default. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
 
 ---
 

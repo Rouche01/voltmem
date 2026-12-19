@@ -40,6 +40,7 @@ VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_sidecar.py
 VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_maintenance_scheduler.py
 python tests/test_vector_index.py
 python tests/test_classifiers.py
+python tests/test_embeddings.py
 ```
 
 TypeScript (CI uses Node 22):

@@ -4,6 +4,7 @@ Product-facing API — Mem0-shaped surface over MemoryLayer.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 import time
@@ -50,6 +51,28 @@ def resolve_fact_extractor(
     )
 
 
+def _resolve_embed_backend(embed_backend: str | None) -> str | None:
+    raw = embed_backend
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_EMBED_BACKEND")
+    if raw is None:
+        return None
+    name = raw.strip().lower()
+    if not name or name == "auto":
+        return None
+    return name
+
+
+def _resolve_embed_model(embed_model: str | None) -> str | None:
+    raw = embed_model
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_EMBED_MODEL")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
 def create_memory(
     db_path: str | Path = "voltmem.db",
     user_id: str = "default",
@@ -65,12 +88,17 @@ def create_memory(
     auto_discover: bool = False,
     ollama_url: str = "http://localhost:11434",
     llm_model: str = "qwen2.5-coder:14b",
+    embed_backend: str | None = None,
+    embed_model: str | None = None,
     **kwargs: Any,
 ) -> "Memory":
     """Create a production-ready memory instance with sensible defaults.
 
     Auto-detects an embedding backend when ``embeddings=True``
-    (sentence-transformers → Ollama → offline hashing fallback).
+    (fastembed → sentence-transformers → Ollama → offline hashing fallback).
+    ``embed_backend="auto"`` or unset keeps that order.
+    ``VOLTMEM_EMBED_BACKEND`` and ``VOLTMEM_EMBED_MODEL`` apply when the
+    matching arguments are omitted.
 
     Parameters
     ----------
@@ -108,7 +136,12 @@ def create_memory(
     """
     similarity_fn = kwargs.pop("similarity_fn", None)
     if embeddings and similarity_fn is None:
-        similarity_fn = EmbeddingSimilarity(verbose=verbose)
+        similarity_fn = EmbeddingSimilarity(
+            backend=_resolve_embed_backend(embed_backend),
+            model=_resolve_embed_model(embed_model),
+            ollama_url=ollama_url,
+            verbose=verbose,
+        )
 
     embed_fn = getattr(similarity_fn, "embed", None)
     relate_threshold = float(kwargs.pop("relate_threshold", 0.55))
