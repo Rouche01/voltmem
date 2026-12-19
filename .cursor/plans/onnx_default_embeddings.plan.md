@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: docs-tags
     content: "SIDECAR.md + sidecar/README.md + AGENTS.md — :latest = ONNX MiniLM in-image; :slim = hashing; Ollama = opt-in local daemon. No consumer app names."
-    status: pending
+    status: completed
   - id: tests-ci
     content: "Unit tests for backend selection with mocks; CI image/build path without Torch; optional amd64/arm64 embed probe in publish workflow."
     status: pending
@@ -34,6 +34,8 @@ isProject: true
 Canonical plan for lighter default embeddings in the VoltMem sidecar. Open with the `voltmem` workspace active.
 
 **Follow-up:** generic HTTP embeddings — [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md) (phase 2; do not merge into this PR).
+
+**Parked:** ONNX cross-encoder — [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) (optional verifier runtime; do not merge into this PR).
 
 **Related (done):** [`.cursor/plans/sidecar_image_variants.plan.md`](./sidecar_image_variants.plan.md) — `:latest` vs `:slim` packaging.
 
@@ -121,7 +123,7 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 3. ~~`create_memory` / sidecar~~ — `VOLTMEM_EMBED_BACKEND` / `VOLTMEM_EMBED_MODEL` wired; sidecar also reads `VOLTMEM_OLLAMA_URL`.  
 4. ~~`pyproject.toml`~~ — `embeddings` is FastEmbed; `embeddings-torch` keeps sentence-transformers.  
 5. ~~`Dockerfile`~~ — `EMBEDDINGS=1` installs FastEmbed, bakes MiniLM into `/opt/fastembed_cache`, and asserts Torch is absent.
-6. Docs + AGENTS.md image table.  
+6. ~~Docs + AGENTS.md image table.~~
 7. Tests + publish smoke.
 
 ## Success criteria
@@ -131,7 +133,7 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 - [ ] `:slim` still builds without embed deps and uses hashing  
 - [ ] Ollama backend still works when daemon + embed model are up  
 - [x] Existing DBs with same dim keep working; dim change is documented / gated  
-- [ ] Docs describe three tiers without naming consumer apps  
+- [x] Docs describe three tiers without naming consumer apps  
 - [ ] Phase 2 HTTP plan remains separate
 
 ## Decisions locked

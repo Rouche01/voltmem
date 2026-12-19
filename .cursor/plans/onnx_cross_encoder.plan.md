@@ -1,0 +1,149 @@
+---
+name: ONNX / fastembed cross-encoder
+overview: "Parked follow-up. Move the optional CrossEncoderVerifier from sentence-transformers/PyTorch to FastEmbed TextCrossEncoder so local pair scoring can share the ONNX runtime. Re-test linking quality. Do not make the cross-encoder the default verifier. Generic HTTP embeddings stays the more urgent product plan after ONNX default embeddings."
+todos:
+  - id: after-prereqs
+    content: "Start only after onnx_default_embeddings has landed (docs-tags + tests-ci). Do not mix this with HTTP embeddings. HTTP remains the next product plan."
+    status: pending
+  - id: score-probe
+    content: "Probe FastEmbed TextCrossEncoder vs sentence-transformers CrossEncoder on the linking pairs: same-pair score correlation, career vs Python/Japanese ranking, CPU/RAM. Record whether Xenova/ms-marco-MiniLM-L-6-v2 is the catalog id for the current ST checkpoint."
+    status: pending
+  - id: lock-stack
+    content: "Lock runtime, catalog model id, extra layout, and cache path. Keep the current pin fastembed>=0.9.1,<0.11 unless the probe proves TextCrossEncoder needs a bump. Do not add Torch."
+    status: pending
+  - id: verifier-backend
+    content: "CrossEncoderVerifier loads FastEmbed TextCrossEncoder by default when fastembed is installed; keep sentence-transformers as compat. Missing FastEmbed/ST raises with the matching extra name."
+    status: pending
+  - id: linking-retest
+    content: "Re-run experiments/cross_encoder_eval.py on both runtimes. DEV-fit only. Held-out 56 frozen. Ranking inversion is a stop. Record ST vs FastEmbed vs Ollama LLM."
+    status: pending
+  - id: keep-default-verifier
+    content: "Auto link_verifier stays LLMLinkVerifier / Ollama at sleeptime. Cross-encoder stays opt-in even if ONNX scores match PyTorch."
+    status: pending
+  - id: keep-torch-out
+    content: "Do not bake the cross-encoder into :latest. Do not reintroduce Torch. embeddings extra may expose TextCrossEncoder; sidecar default must not download or load the CE model."
+    status: pending
+  - id: docs-tests
+    content: "Docs: two MiniLM families (embedder vs cross-encoder), catalog ids, opt-in verifier. Tests with a stub encoder plus an optional FastEmbed load probe. CI stays Torch-free."
+    status: pending
+isProject: true
+---
+
+# ONNX / fastembed cross-encoder
+
+Parked follow-up. Open with the `voltmem` workspace active.
+
+**Do not start until** [`.cursor/plans/onnx_default_embeddings.plan.md`](./onnx_default_embeddings.plan.md) has landed (`docs-tags`, `tests-ci`).
+
+**More urgent sibling:** [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md). HTTP embeddings is the next product plan after ONNX default embeddings. This cross-encoder plan is runtime unification for an optional checker.
+
+## Problem
+
+Default embeddings now run on FastEmbed / ONNX MiniLM. The optional pair checker does not:
+
+```266:272:voltmem/verify.py
+                from sentence_transformers import CrossEncoder
+            except ImportError as exc:
+                raise ImportError(
+                    "CrossEncoderVerifier needs sentence-transformers "
+                    "(pip install voltmem[embeddings-torch])"
+                ) from exc
+            self._ce = CrossEncoder(self.model_name)
+```
+
+That path still wants `embeddings-torch` and PyTorch. The default verifier is already the Ollama LLM at sleeptime, because the MiniLM cross-encoder inverted ranking: Python/Japanese scored above a real career change (`docs/ALLOSTATIC_SURPRISE.md`, `experiments/cross_encoder_eval.py`).
+
+Unifying the local runtime is still useful: one optional ONNX stack, no Torch required to *try* the cheap checker. It is a packaging and eval job. It is not a reason to change the shipped write path.
+
+## Goal
+
+| Mode | Pair checker | Audience |
+|---|---|---|
+| Default | Ollama `qwen2.5-coder:14b` at sleeptime | Shipped product |
+| Opt-in | FastEmbed `TextCrossEncoder` (ONNX) | Local experiment without PyTorch |
+| Compat | sentence-transformers `CrossEncoder` | Existing `embeddings-torch` installs |
+
+Same product job as today: embeddings recall, a second stage decides same-fact. **Swap the inference runtime**, then re-measure. Do not assume ONNX scores equal PyTorch scores until the probe says so.
+
+## Non-goals
+
+| Out | Why |
+|---|---|
+| Making CrossEncoder the default `link_verifier` | Prior eval inverted ranking; LLM had 0 false merges |
+| Reusing FastEmbed `TextEmbedding` MiniLM as the checker | Embedder scores one sentence; cross-encoder reads the pair |
+| Baking the CE model into `:latest` | Default image stays MiniLM embedder only |
+| Reintroducing Torch into `:latest` | Already locked by the ONNX embeddings plan |
+| Generic HTTP rerank / TEI `/rerank` | HTTP embeddings is a different plan; remote rerank can wait |
+| Tuning the threshold on held-out | `cross_encoder_eval.py` already forbids that |
+| Answerability rerank for retrieval (Problem 3) | Separate open problem |
+
+## Current facts
+
+Recorded 2026-12-19 on branch `onnx-default-embeddings`. These are starting notes, not locked decisions.
+
+| Fact | Note |
+|---|---|
+| Shipped CE model | `cross-encoder/ms-marco-MiniLM-L-6-v2` via sentence-transformers |
+| FastEmbed catalog candidate | `Xenova/ms-marco-MiniLM-L-6-v2` (~0.08 GB, Apache-2.0) |
+| FastEmbed import | `from fastembed.rerank.cross_encoder import TextCrossEncoder` — not exported from `fastembed` top level in 0.10.0 |
+| Pair API | `rerank(query, documents)` and `rerank_pairs([(a, b), ...])` |
+| Score shape | FastEmbed examples return raw logits (e.g. `-11.48`, `5.47`), not a 0–1 cosine |
+| Package pin today | `fastembed>=0.9.1,<0.11` |
+| Default verifier | `resolve_link_verifier("auto")` → `LLMLinkVerifier` |
+
+`sentence-transformers/` in the FastEmbed *embedder* id is a publisher prefix. The cross-encoder catalog id is a different string (`Xenova/...`). Docs must keep those apart.
+
+## Design notes
+
+### Two MiniLM families
+
+- **Embedder:** `all-MiniLM-L6-v2` — one text → 384-d vector. Search / recall.
+- **Cross-encoder:** `ms-marco-MiniLM-L-6-v2` — two texts → one relevance score. Optional pair check.
+
+Same “MiniLM” nickname. Different checkpoints. FastEmbed needs the cross-encoder catalog name explicitly, same lesson as not taking BGE as the embedder default.
+
+### Runtime vs quality
+
+A FastEmbed port can succeed as packaging and still fail as a verifier. The eval script already has the stop rule: if Python/Japanese outranks career change, stop. Do not retune.
+
+Pass for *this plan* is:
+
+1. FastEmbed CE loads with no Torch.
+2. Linking battery is re-run and recorded against the old ST CE and the Ollama LLM.
+3. Default verifier stays the LLM, even if ONNX CE matches ST CE.
+
+The old CE pass bar (`≥21/28` must-link, `≤2` false merges, trap must not outrank career) remains the quality bar for *promoting* CE. Matching that bar still does not automatically replace the LLM.
+
+### Extra / image layout
+
+- `embeddings` already installs FastEmbed. `TextCrossEncoder` can live there without a new extra.
+- `:latest` must not download or load the CE model at startup.
+- `embeddings-torch` stays for sentence-transformers compat and experiments.
+- CI default install stays Torch-free.
+
+Optional later: a sidecar env to select the verifier. Out of scope unless the retest somehow beats the LLM *and* a later decision asks for it.
+
+## Implementation sketch
+
+1. Score probe: ST vs FastEmbed on the linking pairs + the two named traps. Note catalog id, score scale, load time.  
+2. Lock stack in this file.  
+3. `CrossEncoderVerifier`: prefer FastEmbed, keep ST compat, keep injectable stub encoder for unit tests.  
+4. Re-run `experiments/cross_encoder_eval.py` for both runtimes. Keep embedder on FastEmbed MiniLM for the `remember()` path.  
+5. Docs + tests. No `:latest` CE bake.
+
+## Success criteria
+
+- [ ] FastEmbed `TextCrossEncoder` scores pairs with Torch absent  
+- [ ] sentence-transformers CE still works when `embeddings-torch` is installed  
+- [ ] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
+- [ ] Ranking inversion, if still present, is reported and CE stays opt-in  
+- [ ] Auto verifier remains `LLMLinkVerifier`  
+- [ ] `:latest` still has no Torch and does not load the CE model  
+- [ ] HTTP embeddings plan remains separate  
+
+## Decisions to lock in implementation
+
+- Catalog model id (`Xenova/ms-marco-MiniLM-L-6-v2` vs another supported reranker).  
+- Whether FastEmbed is required or ST remains first when both are installed. Prefer FastEmbed first, matching the embedder auto-detect.  
+- Score calibration: keep raw scores + DEV-fitted threshold, or map to a documented scale. Do not invent a 0–1 mapping without the probe.  
+- Whether `fastembed<0.11` is enough for `TextCrossEncoder` on Python 3.10–3.12.  

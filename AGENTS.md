@@ -112,6 +112,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 
 - `1` (default): FastEmbed + ONNX MiniLM (CPU, no PyTorch), tag `:latest` / version pin
 - `0`: hashing scorer, tag `:slim` / `:<version>-slim`
+- Ollama embeddings: opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`). Not packed into either image.
 
 Publish workflow: `.github/workflows/publish-sidecar.yml`, on tags `sidecar-v*` — multi-arch (`linux/amd64`, `linux/arm64`). `GET /health` and `GET /ui` stay unauthenticated. `/v1/*` requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
 

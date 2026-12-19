@@ -35,6 +35,8 @@ Phase **2** plan. Open with the `voltmem` workspace active.
 
 **Prerequisite / sibling:** [`.cursor/plans/onnx_default_embeddings.plan.md`](./onnx_default_embeddings.plan.md) — in-image ONNX/fastembed default; do this **after** (or explicitly defer ONNX, but do not conflate PRs).
 
+**Parked sibling:** [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) — optional FastEmbed cross-encoder + linking retest. Do not mix into this HTTP plan.
+
 ## Problem
 
 The Ollama embeddings path is already “call HTTP,” but hard-coded to Ollama’s API:

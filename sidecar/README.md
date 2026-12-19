@@ -13,7 +13,7 @@ heuristic classifier). App vocabulary belongs in `VOLTMEM_DOMAINS_FILE`.
 
 | Concept | Role | Example |
 |---|---|---|
-| **Tenant** | Isolation boundary (person or app bucket). Stored as SQLite `namespace`. | `relay-local`, `alice` |
+| **Tenant** | Isolation boundary (person or app bucket). Stored as SQLite `namespace`. | `app-local`, `alice` |
 | **Domain** | Fact kind plus a volatility prior, inside one tenant. | `stated_preference` |
 | **Memory item** | One stored fact. | approve/abort outcome text |
 | **Profile** | Built-in registry and classifier (`VOLTMEM_PROFILE`). Extra kinds come from `VOLTMEM_DOMAINS_FILE`. | `default` |
@@ -26,11 +26,11 @@ HTTP addresses a tenant as `/v1/tenants/{tenant_id}`. `/v1/users/{tenant_id}/…
 
 ```bash
 # Build from this repo's Dockerfile.
-# Default is the full image (sentence-transformers + CPU PyTorch, VOLTMEM_EMBEDDINGS=1).
+# Default is the full image (FastEmbed ONNX MiniLM, no PyTorch, VOLTMEM_EMBEDDINGS=1).
 git clone https://github.com/Rouche01/voltmem.git && cd voltmem
 docker build -t voltmem-sidecar .
 
-# Slim image: hashing scorer, no PyTorch.
+# Slim image: hashing scorer.
 # Enough when queries share tokens with the stored text.
 docker build --build-arg EMBEDDINGS=0 -t voltmem-sidecar:slim .
 
@@ -42,8 +42,10 @@ docker run --rm -p 8080:8080 \
 
 # Release tags (after GHCR publish):
 # docker pull ghcr.io/rouche01/voltmem-sidecar:slim          # hashing
-# docker pull ghcr.io/rouche01/voltmem-sidecar:latest        # MiniLM
+# docker pull ghcr.io/rouche01/voltmem-sidecar:latest        # FastEmbed ONNX MiniLM
 # Pins: :0.6.0-slim and :0.6.0
+# Ollama embeddings are opt-in: run a local daemon and set
+# VOLTMEM_EMBED_BACKEND=ollama plus VOLTMEM_OLLAMA_URL. The image does not pack Ollama.
 ```
 
 ### Local Python
@@ -54,7 +56,7 @@ pip install -e ".[sidecar]"
 # pip install -e ".[sidecar,embeddings]"
 
 export VOLTMEM_DB_PATH=./voltmem_sidecar.db
-export VOLTMEM_EMBEDDINGS=0          # 1 when sentence-transformers is installed
+export VOLTMEM_EMBEDDINGS=0          # 1 when the embeddings extra (FastEmbed) is installed
 export VOLTMEM_API_KEY=dev-secret    # optional locally; required in production
 export PORT=8080
 
@@ -67,7 +69,7 @@ python -m sidecar
 | Variable | Default | Meaning |
 |---|---|---|
 | `VOLTMEM_DB_PATH` | `voltmem_sidecar.db` | SQLite path (use `/data/voltmem.db` in Docker). File DBs use WAL automatically. |
-| `VOLTMEM_EMBEDDINGS` | `1` (truthy) | `0`/`false` disables embedder (hashing fallback) |
+| `VOLTMEM_EMBEDDINGS` | `1` (truthy) | `0`/`false` disables the embedder. Slim image default; search uses the hashing scorer. |
 | `VOLTMEM_EMBED_BACKEND` | `auto` | Runtime / loader: `auto`, `fastembed`, `sentence-transformers`, `ollama`, or `hashing`. Default auto prefers FastEmbed when installed. |
 | `VOLTMEM_EMBED_MODEL` | backend default | Checkpoint the chosen backend loads. FastEmbed MiniLM id is `sentence-transformers/all-MiniLM-L6-v2` (384-d). |
 | `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. |
@@ -88,6 +90,8 @@ python -m sidecar
 | `PORT` | `8080` | Listen port |
 
 `VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
+
+`:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it.
 
 Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. The SQLite vector index rejects mixed dimensions.
 
@@ -162,7 +166,7 @@ curl -s "http://127.0.0.1:8080/v1/tenants/alice/memories/search?q=style%20prefer
 Active and superseded rows for one tenant, plus the edges already stored in SQLite. List and search stay current-truth only. The `{tenant_id}` segment is that tenant id.
 
 ```bash
-curl -s "http://127.0.0.1:8080/v1/tenants/relay-local/graph" \
+curl -s "http://127.0.0.1:8080/v1/tenants/app-local/graph" \
   -H "X-API-Key: $VOLTMEM_API_KEY" | jq '.nodes | length'
 ```
 
@@ -172,7 +176,7 @@ Each replaced row emits one `supersedes` edge to `superseded_by`. Memories that 
 
 ### Memory browser
 
-Open [http://127.0.0.1:8080/ui](http://127.0.0.1:8080/ui) while the sidecar is running (Docker or `python -m sidecar`). Paste the same `VOLTMEM_API_KEY` you started the process with, and the tenant id (`relay-local` for Relay). Both stay in this tab’s `sessionStorage`. Leave the key blank when the sidecar was started without `VOLTMEM_API_KEY`.
+Open [http://127.0.0.1:8080/ui](http://127.0.0.1:8080/ui) while the sidecar is running (Docker or `python -m sidecar`). Paste the same `VOLTMEM_API_KEY` you started the process with, and the tenant id (`app-local`). Both stay in this tab’s `sessionStorage`. Leave the key blank when the sidecar was started without `VOLTMEM_API_KEY`.
 
 **List** is `GET .../memories`, with text, domain (kind), and source filters, paginated in the browser (25 per page). Domain is the fact kind from the profile classifier, or the `domain` sent on add. A row opens `GET .../memories/{id}` (volatility, protection, staleness, surprise, mismatch, age). **Graph** draws the `/graph` payload in the page: color by domain, faded replaced nodes, solid replacement lines, dashed shared-event lines. Memories with no links still show, grouped by domain. **Clear tenant** (toolbar) calls `DELETE .../memories` after you type the tenant id to confirm. **Clear domain** is enabled when the domain filter is set; type the kind name to confirm `DELETE .../memories?domain=…`.
 

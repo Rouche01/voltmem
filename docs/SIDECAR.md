@@ -39,7 +39,7 @@ You choose who runs the sidecar:
 
 | Concept | Role | Example |
 |---|---|---|
-| **Tenant** | Isolation boundary: one logical database inside the shared SQLite file. A person or an app bucket. | `alice`, `relay-local` |
+| **Tenant** | Isolation boundary: one logical database inside the shared SQLite file. A person or an app bucket. | `alice`, `app-local` |
 | **Domain** | Fact kind plus a volatility prior. A partition inside a tenant. | `stated_preference` |
 | **Memory item** | One stored fact. | “I prefer darker colors and minimal fits” |
 | **Profile** | Built-in registry and classifier loaded when the sidecar process starts (`VOLTMEM_PROFILE`). | `default` |
@@ -73,7 +73,16 @@ Tenant is the database. Domain is a typed partition inside it. Both live in the 
 
 ## Option A — Pull a published image (recommended)
 
-A `sidecar-v*` tag publishes two images. `:latest` includes sentence-transformers (MiniLM). `:slim` uses the hashing scorer. Hashing is enough when the query shares tokens with the stored text. The score floor is `0`, so those overlapping tokens still rank. Use the full image when a search must match a fact that shares no tokens with the query.
+A `sidecar-v*` tag publishes two images.
+
+| Tag | Embedder | Use |
+|---|---|---|
+| `:latest` / `:X.Y.Z` | FastEmbed ONNX MiniLM in-image, 384-d | Default. One pull, paraphrase search, no PyTorch. |
+| `:slim` / `:X.Y.Z-slim` | hashing | Minimal RAM. Enough when the query shares tokens with the stored text. |
+
+Ollama embeddings are opt-in: run a local daemon, set `VOLTMEM_EMBED_BACKEND=ollama` and `VOLTMEM_OLLAMA_URL`. The sidecar image does not pack Ollama.
+
+Hashing is enough when the query shares tokens with the stored text. The score floor is `0`, so those overlapping tokens still rank. Use the full image when a search must match a fact that shares no tokens with the query.
 
 ```bash
 # Hashing scorer
@@ -85,7 +94,7 @@ docker run -d --name voltmem \
   -v voltmem-data:/data \
   ghcr.io/rouche01/voltmem-sidecar:slim
 
-# Full image (MiniLM). Pin a release with :0.6.0 or :0.6.0-slim.
+# Full image (FastEmbed ONNX MiniLM). Pin a release with :0.6.0 or :0.6.0-slim.
 # docker pull ghcr.io/rouche01/voltmem-sidecar:latest
 ```
 
@@ -112,7 +121,7 @@ The Dockerfile lives at the root of
 git clone https://github.com/Rouche01/voltmem.git
 cd voltmem
 
-# Full image (default): sentence-transformers + CPU PyTorch, VOLTMEM_EMBEDDINGS=1
+# Full image (default): FastEmbed ONNX MiniLM, no PyTorch, VOLTMEM_EMBEDDINGS=1
 docker build -t voltmem-sidecar .
 
 
@@ -153,8 +162,8 @@ python -m sidecar
 1. **Persist `/data`** — map a volume so SQLite survives restarts (`VOLTMEM_DB_PATH=/data/voltmem.db` in the image).
 2. **Set `VOLTMEM_API_KEY`** — required in production; `/health` stays open, all `/v1/*` routes require `X-API-Key`.
 3. **TLS + public URL** — put the container behind Fly.io, Railway, Render, Cloud Run, or your reverse proxy; Workers cannot call `localhost` in production.
-4. **Embeddings** — image builds with `.[sidecar,embeddings]`; first start can take a minute while models load. Default vectors are MiniLM 384-d. Re-embed or start a new DB if you change model or dimension.
-5. **Multi-tenant** — pass a stable tenant id per person or app bucket (`alice`, `relay-local`); one sidecar / one DB can serve many tenants. The HTTP segment is `{tenant_id}` on `/v1/tenants/…` (`/v1/users/…` is the deprecated alias).
+4. **Embeddings** — `:latest` installs FastEmbed / ONNX MiniLM (`VOLTMEM_EMBEDDINGS=1`). First start can take a minute while models load. Default vectors are MiniLM 384-d. `:slim` is hashing. Ollama is an opt-in local daemon. Re-embed or start a new DB if you change model or dimension.
+5. **Multi-tenant** — pass a stable tenant id per person or app bucket (`alice`, `app-local`); one sidecar / one DB can serve many tenants. The HTTP segment is `{tenant_id}` on `/v1/tenants/…` (`/v1/users/…` is the deprecated alias).
 
 ### Example: Fly.io
 
@@ -196,7 +205,7 @@ Cloudflare Worker secrets: `VOLTMEM_URL`, `VOLTMEM_API_KEY` — never expose the
 
 ## Memory browser
 
-Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `relay-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
+Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `app-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
 
 ---
 
@@ -216,10 +225,10 @@ curl -s -X POST "$BASE/v1/tenants/alice/memories" \
 curl -s "$BASE/v1/tenants/alice/memories/search?q=style%20preferences&limit=3" \
   -H "X-API-Key: $KEY"
 
-curl -s "$BASE/v1/tenants/relay-local/graph" \
+curl -s "$BASE/v1/tenants/app-local/graph" \
   -H "X-API-Key: $KEY" | jq '.nodes | length'
 
-# browser: open "$BASE/ui" and paste KEY + tenant id (relay-local, alice, …)
+# browser: open "$BASE/ui" and paste KEY + tenant id (app-local, alice, …)
 ```
 
 Full route table: [sidecar/README.md](../sidecar/README.md).
@@ -233,9 +242,9 @@ builds both Dockerfile variants for `linux/amd64` and `linux/arm64` and pushes
 multi-arch manifests to `ghcr.io/rouche01/voltmem-sidecar`.
 
 Triggers: tags matching `sidecar-v*` (e.g. `sidecar-v0.6.0`) and manual
-`workflow_dispatch`. A version tag pushes `:VERSION` and `:latest` (embeddings)
+`workflow_dispatch`. A version tag pushes `:VERSION` and `:latest` (FastEmbed ONNX MiniLM)
 plus `:VERSION-slim` and `:slim` (hashing). A manual run pushes `:sha-<short>`
-and `:sha-<short>-slim`.
+and `:sha-<short>-slim`. Ollama stays an opt-in host daemon; it is not packed into either image.
 
 ```bash
 git tag sidecar-v0.6.0
