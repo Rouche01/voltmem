@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: dim-compat
     content: "Document vector dim compatibility; if default model/dim changes, require re-embed or version note. Do not silently mix dims in SqliteVectorIndex."
-    status: pending
+    status: completed
   - id: keep-torch-out-of-default
     content: "Cross-encoder / heavy ST paths stay optional extras — do not reintroduce Torch into :latest for verifier. Verifier stays Ollama/sleeptime as today."
     status: pending
@@ -130,7 +130,7 @@ Do not pull Torch back into `:latest` for `CrossEncoderVerifier`. Keep sleeptime
 - [ ] Steady RAM for embed path clearly below current Torch `:latest` on a small host (document measured ballpark)  
 - [ ] `:slim` still builds without embed deps and uses hashing  
 - [ ] Ollama backend still works when daemon + embed model are up  
-- [ ] Existing DBs with same dim keep working; dim change is documented / gated  
+- [x] Existing DBs with same dim keep working; dim change is documented / gated  
 - [ ] Docs describe three tiers without naming consumer apps  
 - [ ] Phase 2 HTTP plan remains separate
 

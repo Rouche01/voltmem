@@ -144,7 +144,7 @@ python -m sidecar
 # listens on 0.0.0.0:8080 by default
 ```
 
-`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
+`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. Existing 384-d MiniLM databases keep working across that runtime swap. Changing the model or dimension needs a re-embed or a new database; the vector index rejects mixed dimensions. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
 
 ---
 
@@ -153,7 +153,7 @@ python -m sidecar
 1. **Persist `/data`** — map a volume so SQLite survives restarts (`VOLTMEM_DB_PATH=/data/voltmem.db` in the image).
 2. **Set `VOLTMEM_API_KEY`** — required in production; `/health` stays open, all `/v1/*` routes require `X-API-Key`.
 3. **TLS + public URL** — put the container behind Fly.io, Railway, Render, Cloud Run, or your reverse proxy; Workers cannot call `localhost` in production.
-4. **Embeddings** — image builds with `.[sidecar,embeddings]`; first start can take a minute while models load.
+4. **Embeddings** — image builds with `.[sidecar,embeddings]`; first start can take a minute while models load. Default vectors are MiniLM 384-d. Re-embed or start a new DB if you change model or dimension.
 5. **Multi-tenant** — pass a stable tenant id per person or app bucket (`alice`, `relay-local`); one sidecar / one DB can serve many tenants. The HTTP segment is `{tenant_id}` on `/v1/tenants/…` (`/v1/users/…` is the deprecated alias).
 
 ### Example: Fly.io
