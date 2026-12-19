@@ -19,6 +19,19 @@ volatile memories rank lower at search time.
 
 **Research & benchmarks:** [docs/RESEARCH.md](docs/RESEARCH.md) · **Known limits & roadmap:** [docs/OPEN_PROBLEMS.md](docs/OPEN_PROBLEMS.md) · **Sleeptime roadmap:** [docs/SCHEDULE.md](docs/SCHEDULE.md) · **Control-law spec (Lean):** [lean/README.md](lean/README.md) · **Related FEP research (sibling):** [docs/RELATED.md](docs/RELATED.md)
 
+### What’s new in 0.6.0
+
+- **FastEmbed default** — `pip install voltmem[embeddings]` installs FastEmbed /
+  ONNX MiniLM. `sentence-transformers` and the CrossEncoder verifier stay on
+  `embeddings-torch`
+- **Same MiniLM space** — default model remains
+  `sentence-transformers/all-MiniLM-L6-v2` (384-d), so existing MiniLM databases
+  stay compatible
+- **One dim per database** — mixed vector dimensions are rejected; a model or
+  dim change needs a re-embed or a new DB
+- **Sidecar default image** — `:latest` is FastEmbed ONNX MiniLM, no PyTorch.
+  `:slim` stays hashing
+
 ### What’s new in 0.5.0
 
 - **Domain-scoped clear** — `Memory.clear(domain="…")` and
