@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
+import threading
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -205,6 +208,108 @@ def test_cross_encoder_asks_for_embeddings_torch_extra():
     assert "pip install voltmem[embeddings]" not in src
 
 
+class _HttpEmbedHandler(BaseHTTPRequestHandler):
+    calls = 0
+    fail_first = 0
+
+    def log_message(self, format, *args):  # noqa: A003
+        return
+
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length).decode())
+        type(self).calls += 1
+        if self.path != "/v1/embeddings":
+            self.send_error(404)
+            return
+        if type(self).calls <= type(self).fail_first:
+            self.send_error(429)
+            return
+        text = body["input"]
+        vec = [float(len(text)), 1.0, 0.5]
+        payload = json.dumps({
+            "object": "list",
+            "data": [{"object": "embedding", "index": 0, "embedding": vec}],
+            "model": body["model"],
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+@contextmanager
+def _http_server(*, fail_first: int = 0):
+    _HttpEmbedHandler.calls = 0
+    _HttpEmbedHandler.fail_first = fail_first
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _HttpEmbedHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host, port = server.server_address
+        yield f"http://{host}:{port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_http_backend_posts_v1_embeddings():
+    with _http_server() as base:
+        sim = EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url=base,
+        )
+        assert sim.backend == "http"
+        vec = sim.embed("abcd")
+        assert vec == [4.0, 1.0, 0.5]
+        assert sim.embed("abcd") == vec
+        assert _HttpEmbedHandler.calls == 2  # init probe + first embed; cache hits second
+
+
+def test_http_backend_retries_429():
+    with _http_server(fail_first=1) as base:
+        sim = EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url=base,
+        )
+        assert sim.backend == "http"
+        assert _HttpEmbedHandler.calls >= 2
+
+
+def test_http_backend_requires_base_url_and_model():
+    try:
+        EmbeddingSimilarity(backend="http", model="text-embedding-3-small")
+    except RuntimeError as exc:
+        assert "embed_base_url" in str(exc)
+    else:
+        raise AssertionError("http backend should require embed_base_url")
+    try:
+        EmbeddingSimilarity(backend="http", embed_base_url="http://127.0.0.1:9")
+    except RuntimeError as exc:
+        assert "model" in str(exc)
+        return
+    raise AssertionError("http backend should require model")
+
+
+def test_auto_detect_does_not_try_http():
+    seen: list[str] = []
+    original = EmbeddingSimilarity._make_backend
+
+    def wrapped(self, backend):
+        seen.append(backend)
+        if backend != "hashing":
+            raise RuntimeError(f"{backend} mocked unavailable")
+        return original(self, backend)
+
+    with patch.object(EmbeddingSimilarity, "_make_backend", wrapped):
+        EmbeddingSimilarity()
+    assert "http" not in seen
+    assert "openai" not in seen
+
+
 def test_sidecar_pool_honors_embed_env():
     from sidecar.memory_pool import MemoryPool
 
@@ -239,6 +344,10 @@ if __name__ == "__main__":
         test_default_extras_keep_torch_optional,
         test_auto_verifier_stays_on_ollama_llm,
         test_cross_encoder_asks_for_embeddings_torch_extra,
+        test_http_backend_posts_v1_embeddings,
+        test_http_backend_retries_429,
+        test_http_backend_requires_base_url_and_model,
+        test_auto_detect_does_not_try_http,
         test_sidecar_pool_honors_embed_env,
     ]
     passed = failed = 0

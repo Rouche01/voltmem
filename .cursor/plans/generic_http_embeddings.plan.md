@@ -4,15 +4,15 @@ overview: "Phase 2 after ONNX default embeddings. Add an OpenAI-compatible HTTP 
 todos:
   - id: after-onnx
     content: "Start only after onnx_default_embeddings plan has landed (or is intentionally deferred). Do not combine Torch removal and HTTP backend in one PR."
-    status: pending
+    status: completed
   - id: openai-compat-backend
-    content: "EmbeddingSimilarity backend openai (or http): POST {base}/v1/embeddings with { model, input }; parse data[0].embedding; retries on 429/5xx like ollama path."
-    status: pending
+    content: "EmbeddingSimilarity backend http: POST {base}/v1/embeddings with { model, input }; parse data[0].embedding; retries on 429/5xx like ollama path."
+    status: completed
   - id: auth-config
     content: "Support base_url, api_key (Authorization Bearer), optional extra headers; empty key for local unauthenticated TEI."
     status: pending
   - id: auto-order-env
-    content: "Plumb VOLTMEM_EMBED_BACKEND=openai|ollama|fastembed|… VOLTMEM_EMBED_BASE_URL VOLTMEM_EMBED_API_KEY VOLTMEM_EMBED_MODEL into sidecar + create_memory. Document ollama vs openai."
+    content: "Plumb VOLTMEM_EMBED_BACKEND=http|ollama|fastembed|… VOLTMEM_EMBED_BASE_URL VOLTMEM_EMBED_API_KEY VOLTMEM_EMBED_MODEL into sidecar + create_memory. Document ollama vs http."
     status: pending
   - id: keep-ollama
     content: "Retain native ollama backend (or thin wrapper). Document that some Ollama builds expose OpenAI-compatible routes—either URL works if configured correctly."
@@ -24,7 +24,7 @@ todos:
     content: "SIDECAR.md — examples for local TEI, LiteLLM, OpenAI-compatible proxy; security note (do not expose API key on /ui)."
     status: pending
   - id: tests
-    content: "Mock HTTP embeddings server tests; sidecar env integration with VOLTMEM_EMBEDDINGS=1 and backend=openai."
+    content: "Mock HTTP embeddings server tests; sidecar env integration with VOLTMEM_EMBEDDINGS=1 and backend=http."
     status: pending
 isProject: true
 ---
@@ -65,7 +65,7 @@ POST {base}/v1/embeddings
 
 ## Goal
 
-One **generic HTTP embeddings backend** (name TBD: `openai` / `http`) so “bring your own self-hosted embed service” is first-class. Keep **Ollama** as a convenience preset for people who already run it.
+One **generic HTTP embeddings backend** named `http` so “bring your own self-hosted embed service” is first-class. Keep **Ollama** as a convenience preset for people who already run it. The wire format is `/v1/embeddings`; the public name stays provider-neutral.
 
 Default in-image story remains **ONNX/fastembed** (phase 1) or current Torch until phase 1 lands — **HTTP is opt-in**, never required.
 
@@ -85,7 +85,7 @@ Default in-image story remains **ONNX/fastembed** (phase 1) or current Torch unt
 
 | Variable | Role |
 |---|---|
-| `VOLTMEM_EMBED_BACKEND` | `auto` \| `fastembed` \| `ollama` \| `openai` \| `hashing` \| … |
+| `VOLTMEM_EMBED_BACKEND` | `auto` \| `fastembed` \| `ollama` \| `http` \| `hashing` \| … |
 | `VOLTMEM_EMBED_BASE_URL` | e.g. `http://tei:80` or `https://api.openai.com` |
 | `VOLTMEM_EMBED_API_KEY` | Optional Bearer token |
 | `VOLTMEM_EMBED_MODEL` | Model id the server expects |
@@ -95,7 +95,7 @@ Default in-image story remains **ONNX/fastembed** (phase 1) or current Torch unt
 
 Extend `EmbeddingSimilarity` in [`voltmem/embeddings.py`](../../voltmem/embeddings.py):
 
-- New `_make_backend("openai")` using stdlib `urllib` (keep core free of required deps) or optional `httpx` only in sidecar if preferred — prefer **stdlib** in core to match Ollama path.
+- New `_make_backend("http")` using stdlib `urllib` (keep core free of required deps) or optional `httpx` only in sidecar if preferred — prefer **stdlib** in core to match Ollama path.
 - Probe with a trial embed at init (same as today).
 - Cache per text unchanged.
 
@@ -119,7 +119,7 @@ Ollama remains available in both phases.
 
 ## Success criteria
 
-- [ ] `VOLTMEM_EMBED_BACKEND=openai` + base URL + model successfully embeds via `/v1/embeddings`
+- [ ] `VOLTMEM_EMBED_BACKEND=http` + base URL + model successfully embeds via `/v1/embeddings`
 - [ ] Works against a mock server and at least one documented self-hosted example (TEI or LiteLLM)
 - [ ] Native `ollama` backend still passes probe tests
 - [ ] Misconfigured remote fails at startup probe, not on first user search
@@ -128,6 +128,6 @@ Ollama remains available in both phases.
 
 ## Decisions to lock in implementation
 
-- Backend name: `openai` vs `http`.  
-- Whether Ollama OpenAI-compat port is documented as using `openai` backend or only native `ollama`.  
+- Backend name: locked as `http` (provider-neutral). Wire format remains `/v1/embeddings`.
+- Whether Ollama OpenAI-compat port is documented as using `http` backend or only native `ollama`.  
 - Batch `input: string[]` support now vs later.

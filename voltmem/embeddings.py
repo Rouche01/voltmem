@@ -24,6 +24,10 @@ Backend auto-detection (first that works wins), overridable via backend=...:
                                library and benchmarks ALWAYS run offline. Lower
                                quality (bag-of-hashed-tokens), but reproducible.
 
+"http" is an explicit remote embeddings backend (`POST {base}/v1/embeddings`).
+It is opt-in and is not part of auto-detect. Compatible servers include TEI,
+LiteLLM, and other hosts that speak that request shape.
+
 The returned callable maps a (query, content) pair to a similarity in [0, 1]
 (cosine similarity rescaled from [-1, 1]). Embeddings are cached per text.
 """
@@ -38,6 +42,35 @@ import time
 import urllib.error
 import urllib.request
 from typing import Callable, Optional
+
+
+def _http_embeddings_url(base: str) -> str:
+    base = base.rstrip("/")
+    if base.endswith("/v1/embeddings"):
+        return base
+    if base.endswith("/v1"):
+        return f"{base}/embeddings"
+    return f"{base}/v1/embeddings"
+
+
+def _post_json(url: str, payload: dict, headers: dict[str, str] | None = None) -> dict:
+    body = json.dumps(payload).encode()
+    hdrs = {"Content-Type": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    last_err: Exception | None = None
+    for attempt in range(5):
+        req = urllib.request.Request(url, data=body, headers=hdrs)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code in (429, 500, 502, 503) and attempt < 4:
+                time.sleep(2 ** attempt)
+                continue
+            raise
+    raise last_err  # type: ignore[misc]
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -57,11 +90,13 @@ class EmbeddingSimilarity:
         backend: Optional[str] = None,
         model: Optional[str] = None,
         ollama_url: str = "http://localhost:11434",
+        embed_base_url: Optional[str] = None,
         dim: int = 256,
         verbose: bool = False,
     ):
         self.model = model
         self.ollama_url = ollama_url.rstrip("/")
+        self.embed_base_url = embed_base_url.rstrip("/") if embed_base_url else None
         self.dim = dim
         self.verbose = verbose
         self._cache: dict[str, list[float]] = {}
@@ -124,22 +159,25 @@ class EmbeddingSimilarity:
             url = f"{self.ollama_url}/api/embeddings"
 
             def embed(text: str) -> list[float]:
-                payload = json.dumps({"model": model_name, "prompt": text}).encode()
-                req = urllib.request.Request(
-                    url, data=payload, headers={"Content-Type": "application/json"})
-                last_err: Exception | None = None
-                for attempt in range(5):
-                    try:
-                        with urllib.request.urlopen(req, timeout=60) as resp:
-                            data = json.loads(resp.read().decode())
-                        return [float(x) for x in data["embedding"]]
-                    except urllib.error.HTTPError as e:
-                        last_err = e
-                        if e.code in (429, 500, 502, 503) and attempt < 4:
-                            time.sleep(2 ** attempt)
-                            continue
-                        raise
-                raise last_err  # type: ignore[misc]
+                data = _post_json(url, {"model": model_name, "prompt": text})
+                return [float(x) for x in data["embedding"]]
+
+            return embed
+
+        if backend == "http":
+            if not self.embed_base_url:
+                raise ValueError("http backend requires embed_base_url")
+            if not self.model:
+                raise ValueError("http backend requires model")
+            model_name = self.model
+            url = _http_embeddings_url(self.embed_base_url)
+
+            def embed(text: str) -> list[float]:
+                data = _post_json(url, {"model": model_name, "input": text})
+                rows = data.get("data") or []
+                if not rows or "embedding" not in rows[0]:
+                    raise ValueError("http embeddings response missing data[0].embedding")
+                return [float(x) for x in rows[0]["embedding"]]
 
             return embed
 
