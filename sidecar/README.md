@@ -95,6 +95,8 @@ python -m sidecar
 
 `:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it. Native Ollama uses `POST {url}/api/embeddings` with `{ model, prompt }`. Remote HTTP is also opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`) and talks `POST {base}/v1/embeddings`. `input` is sent as a string; a 400 or 422 shape rejection retries once with a one-item array. Use `ollama` for a native Ollama daemon. Use `http` for TEI, LiteLLM, or another `/v1/embeddings` server.
 
+The MiniLM in `:latest` is the embedder `sentence-transformers/all-MiniLM-L6-v2`. The optional Python pair checker is a different model, FastEmbed `Xenova/ms-marco-MiniLM-L-6-v2`. The image does not bake that cross-encoder. Auto-linking stays the Ollama LLM. There is no sidecar env to enable the cross-encoder.
+
 Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
 
 Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.

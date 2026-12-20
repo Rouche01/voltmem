@@ -112,8 +112,12 @@ pip install voltmem[embeddings]
 ```
 
 Core library has **zero required dependencies**. The `embeddings` extra pulls in
-FastEmbed / ONNX MiniLM. `sentence-transformers` and the CrossEncoder verifier
-stay on `embeddings-torch`. LangChain: `pip install -e ".[langchain]"`.
+FastEmbed / ONNX MiniLM (`sentence-transformers/all-MiniLM-L6-v2`, 384-d).
+Optional `CrossEncoderVerifier` uses the same extra via FastEmbed
+`TextCrossEncoder` (`Xenova/ms-marco-MiniLM-L-6-v2`). That checker is a
+different MiniLM checkpoint from the embedder. `sentence-transformers` stays on
+`embeddings-torch` as compat, including the ST cross-encoder id
+`cross-encoder/ms-marco-MiniLM-L-6-v2`. LangChain: `pip install -e ".[langchain]"`.
 HTTP sidecar (FastAPI): `pip install -e ".[sidecar]"` — see [sidecar/README.md](sidecar/README.md).
 
 ---
@@ -185,6 +189,12 @@ heuristic cards and insert grey frames as twins. Pass `verify_on_write=True`
 to ask the verifier on write. Keyword-only layers (`embeddings=False`, or
 `MemoryLayer()` with no embedder) keep the threshold ladder. Pass
 `link_verifier=None` to force the ladder even with embeddings.
+
+The default verifier is the Ollama LLM (`qwen2.5-coder:14b`). `CrossEncoderVerifier`
+is opt-in: construct it, fit a threshold on the DEV linking split, and pass it
+as `link_verifier`. Do not use the embedder id for that checker. FastEmbed loads
+`Xenova/ms-marco-MiniLM-L-6-v2`. The first opt-in load may download that model
+into the FastEmbed cache.
 
 ```python
 stats = mem.domain_stats()

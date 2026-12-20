@@ -25,7 +25,7 @@ todos:
     status: completed
   - id: docs-tests
     content: "Docs: two MiniLM families (embedder vs cross-encoder), catalog ids, opt-in verifier. Tests with a stub encoder plus an optional FastEmbed load probe. CI stays Torch-free."
-    status: pending
+    status: completed
 isProject: true
 ---
 
@@ -119,6 +119,10 @@ While locking the sidecar path, `create_memory(ollama_url=..., llm_model=...)` w
 
 Recorded 2026-12-20. Default `Dockerfile` still installs `.[sidecar,embeddings]`, bakes only `sentence-transformers/all-MiniLM-L6-v2`, and asserts Torch and sentence-transformers are absent. After bake, `/opt/fastembed_cache` contains `models--qdrant--all-minilm-l6-v2-onnx` and no `ms-marco` / Xenova entry. Sidecar `MemoryPool` startup does not import `fastembed.rerank.cross_encoder`. CI and publish probes repeat the cache and Torch checks. Local image `voltmem-sidecar:ci` passed that probe.
 
+## Docs and tests
+
+Recorded 2026-12-20. README, `docs/SIDECAR.md`, and `sidecar/README.md` name both MiniLM families: embedder `sentence-transformers/all-MiniLM-L6-v2` and FastEmbed checker `Xenova/ms-marco-MiniLM-L-6-v2`. README also names the sentence-transformers compat id. The cross-encoder stays opt-in; sidecar has no env for it. Stub-encoder tests stay in `tests/test_voltmem.py`. FastEmbed and ST load probes stay in `tests/test_embeddings.py` and skip when that runtime is absent. CI still installs `embeddings,sidecar` only and asserts Torch is absent.
+
 ## Locked stack
 
 Locked 2026-12-20 after the score probe. Implementation follows this table.
@@ -197,7 +201,8 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 - [x] Ranking inversion, if still present, is reported and CE stays opt-in  
 - [x] Auto verifier remains `LLMLinkVerifier`  
 - [x] `:latest` still has no Torch and does not load the CE model  
-- [ ] HTTP embeddings plan remains separate  
+- [x] HTTP embeddings plan remains separate  
+- [x] Docs name both MiniLM families and keep the cross-encoder opt-in  
 
 ## Decisions locked
 

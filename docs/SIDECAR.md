@@ -84,6 +84,8 @@ Ollama embeddings are opt-in: run a local daemon, set `VOLTMEM_EMBED_BACKEND=oll
 
 Hashing is enough when the query shares tokens with the stored text. The score floor is `0`, so those overlapping tokens still rank. Use the full image when a search must match a fact that shares no tokens with the query.
 
+`:latest` bakes only the embedder MiniLM, `sentence-transformers/all-MiniLM-L6-v2`. That checkpoint turns one string into a 384-d vector for search. The optional Python cross-encoder is a different MiniLM family, `ms-marco-MiniLM-L-6-v2`, and scores a pair. FastEmbed’s catalog id for that checker is `Xenova/ms-marco-MiniLM-L-6-v2`. The image does not download or load it. Sidecar auto-linking stays the Ollama LLM at sleeptime. There is no sidecar env var that turns the cross-encoder on.
+
 ```bash
 # Hashing scorer
 docker pull ghcr.io/rouche01/voltmem-sidecar:slim

@@ -291,6 +291,21 @@ def test_auto_verifier_stays_on_ollama_llm():
     assert "CrossEncoderVerifier" not in sidecar_src
 
 
+def test_docs_keep_minilm_families_apart():
+    readme = (ROOT / "README.md").read_text()
+    sidecar = (ROOT / "sidecar" / "README.md").read_text()
+    deploy = (ROOT / "docs" / "SIDECAR.md").read_text()
+    for text in (readme, sidecar, deploy):
+        assert "sentence-transformers/all-MiniLM-L6-v2" in text
+        assert "Xenova/ms-marco-MiniLM-L-6-v2" in text
+        assert "CrossEncoder" in text or "cross-encoder" in text
+    assert "cross-encoder/ms-marco-MiniLM-L-6-v2" in readme
+    assert "opt-in" in readme.lower()
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert 'pip install -e ".[embeddings,sidecar]"' in ci
+    assert "torch must not be installed by embeddings+sidecar" in ci
+
+
 def test_cross_encoder_asks_for_embeddings_extra():
     src = (ROOT / "voltmem" / "verify.py").read_text()
     assert "pip install voltmem[embeddings]" in src
@@ -700,6 +715,7 @@ if __name__ == "__main__":
         test_default_extras_keep_torch_optional,
         test_sidecar_startup_does_not_load_cross_encoder,
         test_auto_verifier_stays_on_ollama_llm,
+        test_docs_keep_minilm_families_apart,
         test_cross_encoder_asks_for_embeddings_extra,
         test_cross_encoder_prefers_fastembed_when_installed,
         test_cross_encoder_sentence_transformers_compat_backend,
