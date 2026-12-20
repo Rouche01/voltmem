@@ -253,6 +253,8 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
     fail_first = 0
     last_authorization = None
     last_extra = None
+    last_input = None
+    last_path = None
 
     def log_message(self, format, *args):  # noqa: A003
         return
@@ -263,6 +265,8 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
         type(self).calls += 1
         type(self).last_authorization = self.headers.get("Authorization")
         type(self).last_extra = self.headers.get("X-Voltmem-Embed")
+        type(self).last_input = body.get("input")
+        type(self).last_path = self.path
         if self.path != "/v1/embeddings":
             self.send_error(404)
             return
@@ -289,6 +293,8 @@ def _http_server(*, fail_first: int = 0):
     _HttpEmbedHandler.fail_first = fail_first
     _HttpEmbedHandler.last_authorization = None
     _HttpEmbedHandler.last_extra = None
+    _HttpEmbedHandler.last_input = None
+    _HttpEmbedHandler.last_path = None
     server = ThreadingHTTPServer(("127.0.0.1", 0), _HttpEmbedHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -481,6 +487,74 @@ def test_sidecar_pool_honors_embed_env():
                     pool.close()
 
 
+def _sidecar_client():
+    from fastapi.testclient import TestClient
+    from sidecar.app import create_app
+
+    return TestClient(create_app())
+
+
+def test_sidecar_http_embeddings_env_add_and_search():
+    """VOLTMEM_EMBEDDINGS=1 + backend=http wires the FastAPI sidecar to /v1/embeddings."""
+    with _http_server() as base:
+        with _env(
+            VOLTMEM_EMBEDDINGS="1",
+            VOLTMEM_MAINTENANCE="0",
+            VOLTMEM_DB_PATH=":memory:",
+            VOLTMEM_PROFILE="default",
+            VOLTMEM_EMBED_BACKEND="http",
+            VOLTMEM_EMBED_MODEL="text-embedding-3-small",
+            VOLTMEM_EMBED_BASE_URL=base,
+            VOLTMEM_EMBED_API_KEY="sidecar-token",
+            VOLTMEM_API_KEY=None,
+        ):
+            with _sidecar_client() as client:
+                health = client.get("/health")
+                assert health.status_code == 200, health.text
+                add = client.post(
+                    "/v1/tenants/alice/memories",
+                    json={"data": "I prefer darker colors and minimal fits"},
+                )
+                assert add.status_code == 200, add.text
+                mid = add.json()["id"]
+                search = client.get(
+                    "/v1/tenants/alice/memories/search",
+                    params={"q": "prefer darker colors", "limit": 3},
+                )
+                assert search.status_code == 200, search.text
+                hits = search.json()
+                assert any(hit["id"] == mid for hit in hits)
+                sim = client.app.state.pool._root.layer._similarity_fn
+                assert sim.backend == "http"
+                assert sim.model == "text-embedding-3-small"
+                assert sim.embed_base_url == base
+                assert sim.embed_api_key == "sidecar-token"
+                assert _HttpEmbedHandler.last_path == "/v1/embeddings"
+                assert _HttpEmbedHandler.last_authorization == "Bearer sidecar-token"
+                assert _HttpEmbedHandler.calls >= 2
+
+
+def test_sidecar_http_embeddings_fail_loud_at_startup():
+    with _env(
+        VOLTMEM_EMBEDDINGS="1",
+        VOLTMEM_MAINTENANCE="0",
+        VOLTMEM_DB_PATH=":memory:",
+        VOLTMEM_PROFILE="default",
+        VOLTMEM_EMBED_BACKEND="http",
+        VOLTMEM_EMBED_MODEL="text-embedding-3-small",
+        VOLTMEM_EMBED_BASE_URL="http://127.0.0.1:9",
+        VOLTMEM_EMBED_API_KEY=None,
+        VOLTMEM_API_KEY=None,
+    ):
+        try:
+            with _sidecar_client():
+                pass
+        except RuntimeError as exc:
+            assert "http" in str(exc)
+            return
+        raise AssertionError("sidecar should fail at startup when http embeddings are unreachable")
+
+
 if __name__ == "__main__":
     tests = [
         test_hashing_backend_is_explicit,
@@ -507,6 +581,8 @@ if __name__ == "__main__":
         test_auto_detect_does_not_try_http,
         test_native_ollama_backend_posts_api_embeddings,
         test_sidecar_pool_honors_embed_env,
+        test_sidecar_http_embeddings_env_add_and_search,
+        test_sidecar_http_embeddings_fail_loud_at_startup,
     ]
     passed = failed = 0
     for t in tests:

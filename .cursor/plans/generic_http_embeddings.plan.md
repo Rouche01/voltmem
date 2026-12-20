@@ -25,7 +25,7 @@ todos:
     status: completed
   - id: tests
     content: "Mock HTTP embeddings server tests; sidecar env integration with VOLTMEM_EMBEDDINGS=1 and backend=http."
-    status: pending
+    status: completed
 isProject: true
 ---
 
@@ -119,12 +119,12 @@ Ollama remains available in both phases.
 
 ## Success criteria
 
-- [ ] `VOLTMEM_EMBED_BACKEND=http` + base URL + model successfully embeds via `/v1/embeddings`
-- [ ] Works against a mock server and at least one documented self-hosted example (TEI or LiteLLM)
-- [ ] Native `ollama` backend still passes probe tests
-- [ ] Misconfigured remote fails at startup probe, not on first user search
-- [ ] Docs cover Ollama vs OpenAI-compatible clearly
-- [ ] No Torch reintroduced; no requirement to run a remote embedder for `:latest`
+- [x] `VOLTMEM_EMBED_BACKEND=http` + base URL + model successfully embeds via `/v1/embeddings`
+- [x] Works against a mock server and at least one documented self-hosted example (TEI or LiteLLM)
+- [x] Native `ollama` backend still passes probe tests
+- [x] Misconfigured remote fails at startup probe, not on first user search
+- [x] Docs cover Ollama vs OpenAI-compatible clearly
+- [x] No Torch reintroduced; no requirement to run a remote embedder for `:latest`
 
 ## Decisions to lock in implementation
 
