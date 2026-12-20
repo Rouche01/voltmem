@@ -106,12 +106,28 @@ jobs:
           import importlib.util
           assert importlib.util.find_spec('torch') is None, 'torch must not be in :latest'
           assert importlib.util.find_spec('sentence_transformers') is None
+          from pathlib import Path
+          names = ' '.join(p.name.lower() for p in Path('/opt/fastembed_cache').iterdir())
+          assert 'minilm' in names, names
+          assert 'ms-marco' not in names and 'xenova' not in names, names
+          from sidecar.memory_pool import MemoryPool
+          import tempfile
+          pool = MemoryPool(tempfile.mktemp(suffix='.db'), embeddings=True)
+          try:
+              assert pool._root.layer._similarity_fn.backend == 'fastembed'
+              from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier
+              assert isinstance(pool._root.layer._link_verifier, LLMLinkVerifier)
+              assert not isinstance(pool._root.layer._link_verifier, CrossEncoderVerifier)
+          finally:
+              pool.close()
           from voltmem.embeddings import EmbeddingSimilarity
           sim = EmbeddingSimilarity()
           assert sim.backend == 'fastembed', sim.backend
           assert sim.model == 'sentence-transformers/all-MiniLM-L6-v2', sim.model
           vec = sim.embed('voltmem ci embed probe')
           assert len(vec) == 384, len(vec)
+          names = ' '.join(p.name.lower() for p in Path('/opt/fastembed_cache').iterdir())
+          assert 'ms-marco' not in names and 'xenova' not in names, names
           "
 
       - name: Build slim image

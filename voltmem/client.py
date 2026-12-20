@@ -205,6 +205,8 @@ def create_memory(
     layer_kwargs.setdefault("embed_fn", embed_fn)
     layer_kwargs.setdefault("relate_threshold", relate_threshold)
     layer_kwargs.setdefault("auto_discover", auto_discover)
+    layer_kwargs.setdefault("ollama_url", ollama_url)
+    layer_kwargs.setdefault("llm_model", llm_model)
 
     return Memory(
         user_id=user_id,

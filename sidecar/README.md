@@ -74,7 +74,7 @@ python -m sidecar
 | `VOLTMEM_EMBED_MODEL` | backend default | Checkpoint the chosen backend loads. FastEmbed MiniLM id is `sentence-transformers/all-MiniLM-L6-v2` (384-d). Required when backend is `http`. |
 | `VOLTMEM_EMBED_BASE_URL` | _(unset)_ | Remote embed host for `VOLTMEM_EMBED_BACKEND=http`. Requests go to `{base}/v1/embeddings`. |
 | `VOLTMEM_EMBED_API_KEY` | _(empty)_ | Optional Bearer token for the `http` embed backend. Leave empty for an unauthenticated local server. |
-| `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. Native Ollama uses `/api/embeddings`, not `/v1/embeddings`. |
+| `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL for native embed (`/api/embeddings`) and for the auto link verifier (`/api/generate`). Inside Docker this must be a URL the container can reach. |
 | `VOLTMEM_API_KEY` | _(empty)_ | When set, require matching `X-API-Key` on `/v1/*` |
 | `VOLTMEM_PROFILE` | `default` | Built-in domain registry and classifier. One process, one profile. App kinds via `VOLTMEM_DOMAINS_FILE`. |
 | `VOLTMEM_DOMAINS_FILE` | _(unset)_ | JSON file merged at startup: `domains` (`name`, `volatility`, optional `slot`) and optional `keywords`. Keyword hints run before the profile classifier. |
@@ -94,6 +94,8 @@ python -m sidecar
 `VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, remote HTTP, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
 
 `:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it. Native Ollama uses `POST {url}/api/embeddings` with `{ model, prompt }`. Remote HTTP is also opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`) and talks `POST {base}/v1/embeddings`. `input` is sent as a string; a 400 or 422 shape rejection retries once with a one-item array. Use `ollama` for a native Ollama daemon. Use `http` for TEI, LiteLLM, or another `/v1/embeddings` server.
+
+The MiniLM in `:latest` is the embedder `sentence-transformers/all-MiniLM-L6-v2`. The optional Python pair checker is a different model, FastEmbed `Xenova/ms-marco-MiniLM-L-6-v2`. The image does not bake that cross-encoder. Auto-linking stays the Ollama LLM. There is no sidecar env to enable the cross-encoder.
 
 Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
 

@@ -89,11 +89,18 @@ jobs:
               docker run --rm --platform "$platform" "$IMAGE_TAG" python -c "
           import importlib.util
           assert importlib.util.find_spec('torch') is None, 'torch must not be in the full image'
+          assert importlib.util.find_spec('sentence_transformers') is None
+          from pathlib import Path
+          names = ' '.join(p.name.lower() for p in Path('/opt/fastembed_cache').iterdir())
+          assert 'minilm' in names, names
+          assert 'ms-marco' not in names and 'xenova' not in names, names
           from voltmem.embeddings import EmbeddingSimilarity
           sim = EmbeddingSimilarity()
           assert sim.backend == 'fastembed', sim.backend
           vec = sim.embed('voltmem publish embed probe')
           assert len(vec) == 384, len(vec)
+          names = ' '.join(p.name.lower() for p in Path('/opt/fastembed_cache').iterdir())
+          assert 'ms-marco' not in names and 'xenova' not in names, names
           "
             else
               docker run --rm --platform "$platform" "$IMAGE_TAG" python -c "

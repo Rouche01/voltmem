@@ -99,7 +99,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 ## Invariants
 
 - **Core stays dependency-free.** `fastembed`, `sentence-transformers`, FastAPI, LangChain, and httpx live in extras in `pyproject.toml`. Do not add them to `[project].dependencies`.
-- **Default embeddings stay Torch-free.** `embeddings` is FastEmbed. `sentence-transformers` and CrossEncoder live on `embeddings-torch`. `:latest` must not install Torch for the verifier. Auto `link_verifier` stays the Ollama LLM path; sleeptime `reconcile_twins` is unchanged.
+- **Default embeddings stay Torch-free.** `embeddings` is FastEmbed. Optional `CrossEncoderVerifier` prefers FastEmbed `TextCrossEncoder` from that extra (`Xenova/ms-marco-MiniLM-L-6-v2`); `sentence-transformers` stays on `embeddings-torch` as compat (`cross-encoder/ms-marco-MiniLM-L-6-v2`). That checker is not the embedder `sentence-transformers/all-MiniLM-L6-v2`. `:latest` must not install Torch for the verifier and must not bake the cross-encoder. Auto `link_verifier` stays the Ollama LLM path; sleeptime `reconcile_twins` is unchanged.
 - **Scoring and Lean move together.** A change to `voltmem/scoring.py` needs the matching kernel in `lean/VoltMem/ControlLaw.lean`, a green `lake build`, and `tests/test_lean_oracle.py`. `#guard` cases in `lean/VoltMem/Oracle.lean` are locks. Do not retune constants to make one battery pass while the spec disagrees.
 - **Default law is composite.** `"homeostatic"` and `"current"` stay available. Do not silently change the default.
 - **False merge is worse than a missed link.** Grey frames insert as twins. Live `add()` / `remember()` stay on the heuristic path unless `verify_on_write=True` or `VOLTMEM_VERIFY_ON_WRITE=1`. Twin cleanup is sleeptime `reconcile_twins`.
@@ -113,7 +113,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 
 `Dockerfile` build-arg `EMBEDDINGS`:
 
-- `1` (default): FastEmbed + ONNX MiniLM (CPU, no PyTorch), tag `:latest` / version pin
+- `1` (default): FastEmbed + ONNX MiniLM embedder only (CPU, no PyTorch), tag `:latest` / version pin. Do not bake or load `TextCrossEncoder` at image start.
 - `0`: hashing scorer, tag `:slim` / `:<version>-slim`
 - Ollama embeddings: opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`). Not packed into either image.
 - Remote HTTP embeddings: opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`). Posts to `{base}/v1/embeddings` with `input` as a string, then retries a one-item array on 400/422. Not packed into either image.

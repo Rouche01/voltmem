@@ -1,0 +1,191 @@
+---
+name: Generic HTTP link verifier
+overview: "Parked follow-up after the ONNX cross-encoder plan. Document the current no-Ollama contract, then add an opt-in HTTP generate backend so auto-linking can use a reachable chat host besides native Ollama. Keep Ollama as the default verifier. Keep the cross-encoder opt-in. A substitute model is untrusted until it is scored on the held-out 56."
+todos:
+  - id: after-ce
+    content: "Start only after onnx_cross_encoder remaining items land (keep-torch-out, docs-tests). Do not mix this with the cross-encoder packaging work."
+    status: pending
+  - id: docs-current-contract
+    content: "Document today's contract first: :latest embeds, searches, and writes without Ollama; twins stay; Python can inject a verifier; sidecar auto-linking is Ollama-only; VOLTMEM_OLLAMA_URL must be reachable from the container."
+    status: pending
+  - id: lock-http-shape
+    content: "Lock backend name http, env names, chat-completions wire shape, auth, and failure=keep-both. Do not name the backend after a vendor. Do not reuse VOLTMEM_EMBED_* for generate."
+    status: pending
+  - id: http-verifier
+    content: "Add an opt-in HTTP LLM verifier that posts VERIFY_SYSTEM + VERIFY_PROMPT and parses the existing JSON verdict. Keep native Ollama on /api/generate. Stdlib urllib in core."
+    status: pending
+  - id: keep-ollama-default
+    content: "Auto link_verifier stays native Ollama LLMLinkVerifier. HTTP is never selected by auto. Cross-encoder stays opt-in. Failure still keep-both."
+    status: pending
+  - id: sidecar-env
+    content: "Plumb explicit verify backend/model/base URL/API key into create_memory and sidecar MemoryPool. Forward VOLTMEM_OLLAMA_URL into reconcile_twins_default fallback. Do not pack a chat model into either image."
+    status: pending
+  - id: model-eval-gate
+    content: "Score any recommended substitute on the frozen held-out 56 with experiments/llm_verify_eval.py. Do not retune the prompt on held-out. Record must-link, false merges, and total."
+    status: pending
+  - id: docs-examples
+    content: "SIDECAR.md + sidecar/README.md + README if the public API table changes. Examples for a local /v1/chat/completions host, a LiteLLM-style proxy, and Ollama's compatible chat route as http. Keep API keys off /ui."
+    status: pending
+  - id: tests
+    content: "Mock HTTP chat server tests; sidecar env integration; native Ollama verifier still used by auto; HTTP failure keeps both; CI stays dependency-free and Torch-free."
+    status: pending
+isProject: true
+---
+
+# Generic HTTP link verifier
+
+Parked follow-up. Open with the `voltmem` workspace active.
+
+**Do not start until** [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) has landed (`keep-torch-out`, `docs-tests`).
+
+**Siblings:** [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md) already shipped opt-in HTTP embeddings. This plan is the generate/verifier counterpart. Do not reuse the embeddings env vars or mix the two hosts.
+
+## Problem
+
+Default embeddings no longer need Ollama. Auto-linking still does.
+
+`resolve_link_verifier("auto")` attaches `LLMLinkVerifier`, which posts to native Ollama:
+
+```http
+POST {ollama_url}/api/generate
+{ "model": "qwen2.5-coder:14b", "prompt": "…", "system": "…", "format": "json" }
+```
+
+`:latest` does not pack Ollama. A container with no reachable daemon still starts, embeds with FastEmbed, searches, and writes. Live `remember()` / `add()` stay heuristic. Grey frames insert as twins. Sleeptime `reconcile_twins` asks the verifier; an unreachable model returns keep-both, so twins accumulate and nothing is cosine-merged.
+
+Python callers can already pass a custom `link_verifier`. Sidecar callers cannot. There is no env var for another generate host. HTTP embeddings only change the embedder.
+
+`experiments/llm_verify_eval.py` can already call a hosted chat API for Battery H. That path is experiment-only and vendor-named. The library and sidecar do not expose it.
+
+Docs currently cover Ollama embeddings, sleeptime 14B, and `VOLTMEM_OLLAMA_URL`. They do not yet spell out the no-Ollama container case as an operator contract.
+
+## Goal
+
+| Mode | Pair checker | Audience |
+|---|---|---|
+| Default | Native Ollama `qwen2.5-coder:14b` at sleeptime | Shipped product |
+| Opt-in HTTP | `/v1/chat/completions` host | Container or proxy without a native Ollama daemon |
+| Opt-in local | Fitted `CrossEncoderVerifier` | Cheap ONNX checker; still not the default |
+| Failure | Keep both | Duplicate is recoverable; false merge is not |
+
+Same product job as today: embeddings recall, a second stage decides same-fact. Add a documented way to point that second stage at a reachable chat host. Do not change the default.
+
+## Non-goals
+
+| Out | Why |
+|---|---|
+| Making HTTP generate the auto default | `:latest` must keep working with no remote LLM |
+| Making the MiniLM cross-encoder the default | Linking retest still inverted ranking; LLM had 0 false merges |
+| Auto fallthrough from missing Ollama to HTTP or CE | Same rule as embeddings `http`: explicit only |
+| Reusing `VOLTMEM_EMBED_BASE_URL` / `VOLTMEM_EMBED_MODEL` | Embed host and generate host are different services |
+| Vendor-named backend (`openai`, etc.) | Same lesson as HTTP embeddings: public name stays `http` |
+| HTTP LLM extract, classify, or consolidate summarizer | Separate Ollama `/api/generate` surfaces; this plan is auto-linking only |
+| Packing Ollama, a chat model, or the CE into either image | Sibling services only |
+| Tuning `VERIFY_PROMPT` on held-out pairs | Held-out 56 stays frozen |
+| Changing keep-both on verifier failure | False merge is worse than a missed link |
+
+## Current facts
+
+Recorded 2026-12-20 on branch `onnx-cross-encoder`. Recheck if this plan starts later.
+
+| Fact | Note |
+|---|---|
+| Auto verifier | `LLMLinkVerifier`, model `qwen2.5-coder:14b`, native `/api/generate` |
+| Live writes | Heuristic. `verify_on_write` default false. Sleeptime `reconcile_twins` |
+| Sidecar URL | `create_memory()` now forwards `ollama_url` / `llm_model` to the layer verifier |
+| Slim fallback | `reconcile_twins_default` uses `ctx.layer._link_verifier or LLMLinkVerifier()`, and that fallback still constructs the default localhost URL |
+| Python escape hatch | `create_memory(..., link_verifier=...)` already accepts a verifier or callable |
+| Experiment HTTP path | `VERIFY_BACKEND=openai` posts to `https://api.openai.com/v1/chat/completions` |
+| Held-out bar | Ollama coder 14B: 49/56, 21/28 must-link, 0 false merges. `gpt-4o-mini`: 52/56, 2 false merges |
+| Unsafe substitutes | `qwen2.5:3b` rubber-stamped merges; `qwen2.5:14b` refused updates |
+| CE retest | FastEmbed and ST both 17/28 must-link, 3/28 false merges, ranking inverted |
+
+## Design
+
+### Config surface (sidecar env)
+
+Lock exact names in `lock-http-shape`. Proposed, parallel to embeddings:
+
+| Variable | Role |
+|---|---|
+| `VOLTMEM_VERIFY_BACKEND` | `ollama` (default) or `http`. Never inferred from missing Ollama. |
+| `VOLTMEM_VERIFY_BASE_URL` | Chat host for `http`, e.g. `http://127.0.0.1:4000` |
+| `VOLTMEM_VERIFY_MODEL` | Model id the generate host expects |
+| `VOLTMEM_VERIFY_API_KEY` | Optional Bearer token. Empty for an unauthenticated local server. |
+| `VOLTMEM_OLLAMA_URL` | Native Ollama daemon for default verifier `/api/generate` and optional native embeddings |
+
+Do not overload `VOLTMEM_EMBED_*`. A process may embed with FastEmbed or TEI and verify with a different host.
+
+### Library
+
+Keep the `LinkVerifier` protocol: `verify(new, stored, domain) -> bool`.
+
+- Native path stays `LLMLinkVerifier` on `/api/generate`.
+- HTTP path posts `{base}/v1/chat/completions` with system + user messages from `VERIFY_SYSTEM` and `VERIFY_PROMPT`.
+- Parse with the existing `parse_verdict`. Unreadable or failed calls stay keep-both.
+- Stdlib `urllib` in core, same as embeddings `http`. No new required dependency.
+- Retries on 429/5xx, matching the embeddings HTTP path.
+- `create_memory()` grows explicit verify backend / model / base URL / key arguments. Auto still means native Ollama when an embedder is present.
+
+Ollama's OpenAI-compatible `/v1/chat/completions` port, when present, is configured as `http`. Native daemon stays `ollama`. Do not mix the two routes on one backend name.
+
+### Model gate
+
+Model choice matters more than prompt wording. Docs may list example host/model pairs. They must not imply that any chat model is a drop-in.
+
+Before recommending a substitute:
+
+1. Run `experiments/llm_verify_eval.py` on that model with the shipped prompt.
+2. Score the frozen held-out 56. Do not sweep held-out.
+3. Record must-link, false merges, and total next to the Ollama 14B baseline.
+4. A model that rubber-stamps `UPDATE` is unsafe even if the total looks high.
+
+The CE promotion bar is unrelated. This plan does not reopen cross-encoder defaulting.
+
+### Security
+
+- Keep `VOLTMEM_VERIFY_API_KEY` on the sidecar process. Do not put it in `/ui`, client code, or a browser.
+- Bind open local chat ports to loopback or a private network.
+- `:latest` and `:slim` stay free of a packed chat model.
+
+### Docs first
+
+`docs-current-contract` lands before the HTTP backend. Users need the current behavior even if they never configure a second LLM:
+
+- `:latest` does not need Ollama to start, embed, search, or write.
+- Twin cleanup needs a reachable verifier.
+- Without one, failed calls keep both rows.
+- Python can inject a verifier. Sidecar auto-linking is Ollama until this plan ships `http`.
+- Inside Docker, `VOLTMEM_OLLAMA_URL` must be a URL the container can reach.
+
+## Sequencing
+
+```text
+ONNX cross-encoder packaging     ← onnx_cross_encoder.plan.md (in progress)
+Document current no-Ollama case  ← this plan, first implementation item
+Opt-in HTTP generate verifier    ← this plan
+```
+
+Finish the remaining cross-encoder items first. Do not combine CE image/docs work and HTTP generate in one PR.
+
+## Success criteria
+
+- [ ] Current no-Ollama contract is documented in sidecar docs
+- [ ] Default auto verifier remains native Ollama `LLMLinkVerifier`
+- [ ] Explicit `http` verifier talks `/v1/chat/completions` and parses the shipped JSON verdict
+- [ ] Native `ollama` verifier path still works
+- [ ] HTTP is never selected by auto, including when Ollama is missing
+- [ ] Misconfigured HTTP verifier fails keep-both, not false-merge
+- [ ] Sidecar env can point generate at a mock or documented proxy without using embed env vars
+- [ ] A recommended substitute, if any, has a recorded held-out 56 score
+- [ ] Cross-encoder stays opt-in; `:latest` still does not load it
+- [ ] No Torch reintroduced; no chat model packed into either image
+
+## Decisions to lock in implementation
+
+- Backend name: `http`. Wire format: `/v1/chat/completions`.
+- Default remains native Ollama `/api/generate`.
+- Env names: proposed `VOLTMEM_VERIFY_BACKEND`, `VOLTMEM_VERIFY_BASE_URL`, `VOLTMEM_VERIFY_MODEL`, `VOLTMEM_VERIFY_API_KEY`. Confirm before coding.
+- JSON mode: native Ollama keeps `format=json`. HTTP should request JSON if the host accepts a common response-format field; otherwise rely on `parse_verdict`.
+- Startup probe: decide whether an explicit `http` verifier is probed at sidecar start, or only fails keep-both on first sleeptime ask. Prefer fail-loud at startup if the host is configured and unreachable, matching embeddings `http`.
+- `reconcile_twins_default` fallback must honor `VOLTMEM_OLLAMA_URL` even on keyword-only layers.

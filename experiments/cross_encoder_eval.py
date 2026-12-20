@@ -12,10 +12,12 @@ Fail: Python/Japanese still outranks career change. Stop. Do not tune.
 
 Run:
     .venv/bin/python experiments/cross_encoder_eval.py
+    .venv/bin/python experiments/cross_encoder_eval.py --backend sentence-transformers
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
@@ -69,14 +71,23 @@ def _report(name, pos, neg, pos_pairs, neg_pairs, t):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--backend",
+        choices=("fastembed", "sentence-transformers"),
+        default="fastembed",
+        help="Cross-encoder runtime. Default is FastEmbed.",
+    )
+    args = parser.parse_args()
+
     print("=" * 84)
-    print("CROSS-ENCODER STAGE 2 — ms-marco-MiniLM-L-6-v2")
+    print(f"CROSS-ENCODER STAGE 2 — {args.backend} ms-marco-MiniLM-L-6-v2")
     print("=" * 84)
 
     t0 = time.perf_counter()
-    ce = CrossEncoderVerifier()
+    ce = CrossEncoderVerifier(backend=args.backend)
     load_s = time.perf_counter() - t0
-    print(f"  loaded {ce.model_name} in {load_s:.1f}s")
+    print(f"  loaded {ce.backend} {ce.model_name} in {load_s:.1f}s")
 
     dev_pos, dev_neg = SPLITS["dev (fitted)"]
     held_pos, held_neg = SPLITS["held-out"]
@@ -111,7 +122,7 @@ def main():
     try:
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
         os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-        sim = EmbeddingSimilarity(backend="sentence-transformers")
+        sim = EmbeddingSimilarity(backend="fastembed")
     except Exception as exc:                                   # noqa: BLE001
         print(f"  [skip] embeddings unavailable: {exc}")
         sim = None

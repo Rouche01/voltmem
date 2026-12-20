@@ -232,20 +232,114 @@ def test_default_extras_keep_torch_optional():
     assert "fastembed" in all_extra
     assert "sentence-transformers" not in all_extra
     assert "torch" not in all_extra
+    docker = (ROOT / "Dockerfile").read_text()
+    assert "TextEmbedding" in docker
+    assert "all-MiniLM-L6-v2" in docker
+    assert "TextCrossEncoder" not in docker
+    assert "ms-marco" in docker
+    assert "xenova" in docker
+    assert "Xenova" not in docker
+    assert "torch must not be installed" in docker
+
+
+def test_sidecar_startup_does_not_load_cross_encoder():
+    import subprocess
+    import sys
+
+    probe = r"""
+import sys
+from sidecar.memory_pool import MemoryPool
+import tempfile
+pool = MemoryPool(tempfile.mktemp(suffix=".db"), embeddings=True)
+try:
+    assert "fastembed.rerank.cross_encoder" not in sys.modules
+    from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier
+    assert isinstance(pool._root.layer._link_verifier, LLMLinkVerifier)
+    assert not isinstance(pool._root.layer._link_verifier, CrossEncoderVerifier)
+    assert "fastembed.rerank.cross_encoder" not in sys.modules
+finally:
+    pool.close()
+"""
+    subprocess.check_call([sys.executable, "-c", probe], cwd=str(ROOT))
 
 
 def test_auto_verifier_stays_on_ollama_llm():
     with create_memory(
         ":memory:", embeddings=True, embed_backend="hashing"
     ) as mem:
-        assert isinstance(mem.layer._link_verifier, LLMLinkVerifier)
-        assert not isinstance(mem.layer._link_verifier, CrossEncoderVerifier)
+        judge = mem.layer._link_verifier
+        assert isinstance(judge, LLMLinkVerifier)
+        assert not isinstance(judge, CrossEncoderVerifier)
+        assert judge.model == "qwen2.5-coder:14b"
+        assert judge.url.endswith("/api/generate")
+        assert mem.layer.verify_on_write is False
+    with create_memory(
+        ":memory:",
+        embeddings=True,
+        embed_backend="hashing",
+        ollama_url="http://ollama.example:11434",
+        llm_model="custom-verify-model",
+    ) as mem:
+        judge = mem.layer._link_verifier
+        assert isinstance(judge, LLMLinkVerifier)
+        assert judge.model == "custom-verify-model"
+        assert judge.url == "http://ollama.example:11434/api/generate"
+    sidecar_src = (
+        (ROOT / "sidecar" / "memory_pool.py").read_text()
+        + (ROOT / "sidecar" / "app.py").read_text()
+    )
+    assert "CrossEncoderVerifier" not in sidecar_src
 
 
-def test_cross_encoder_asks_for_embeddings_torch_extra():
+def test_docs_keep_minilm_families_apart():
+    readme = (ROOT / "README.md").read_text()
+    sidecar = (ROOT / "sidecar" / "README.md").read_text()
+    deploy = (ROOT / "docs" / "SIDECAR.md").read_text()
+    for text in (readme, sidecar, deploy):
+        assert "sentence-transformers/all-MiniLM-L6-v2" in text
+        assert "Xenova/ms-marco-MiniLM-L-6-v2" in text
+        assert "CrossEncoder" in text or "cross-encoder" in text
+    assert "cross-encoder/ms-marco-MiniLM-L-6-v2" in readme
+    assert "opt-in" in readme.lower()
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert 'pip install -e ".[embeddings,sidecar]"' in ci
+    assert "torch must not be installed by embeddings+sidecar" in ci
+
+
+def test_cross_encoder_asks_for_embeddings_extra():
     src = (ROOT / "voltmem" / "verify.py").read_text()
+    assert "pip install voltmem[embeddings]" in src
     assert "pip install voltmem[embeddings-torch]" in src
-    assert "pip install voltmem[embeddings]" not in src
+
+
+def test_cross_encoder_prefers_fastembed_when_installed():
+    try:
+        import fastembed  # noqa: F401
+    except ImportError:
+        return
+    ce = CrossEncoderVerifier()
+    assert ce.backend == "fastembed"
+    assert ce.model_name == "Xenova/ms-marco-MiniLM-L-6-v2"
+    score = ce.score(
+        "User explicitly said they changed careers and now work as a nurse",
+        "User works as a data analyst",
+    )
+    assert abs(score - (-6.343)) < 0.05
+
+
+def test_cross_encoder_sentence_transformers_compat_backend():
+    try:
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        return
+    ce = CrossEncoderVerifier(backend="sentence-transformers")
+    assert ce.backend == "sentence-transformers"
+    assert ce.model_name == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    score = ce.score(
+        "User explicitly said they changed careers and now work as a nurse",
+        "User works as a data analyst",
+    )
+    assert abs(score - (-6.343)) < 0.05
 
 
 def _http_input_text(raw) -> str:
@@ -509,6 +603,12 @@ def test_sidecar_pool_honors_embed_env():
                 sim = pool._root.layer._similarity_fn
                 assert sim.backend == "hashing"
                 assert sim.ollama_url == "http://ollama.example:11434"
+                judge = pool._root.layer._link_verifier
+                assert isinstance(judge, LLMLinkVerifier)
+                assert not isinstance(judge, CrossEncoderVerifier)
+                assert judge.model == "qwen2.5-coder:14b"
+                assert judge.url == "http://ollama.example:11434/api/generate"
+                assert pool._root.layer.verify_on_write is False
             finally:
                 pool.close()
 
@@ -613,8 +713,12 @@ if __name__ == "__main__":
         test_create_memory_explicit_http_beats_env,
         test_create_memory_auto_env_keeps_detect_order,
         test_default_extras_keep_torch_optional,
+        test_sidecar_startup_does_not_load_cross_encoder,
         test_auto_verifier_stays_on_ollama_llm,
-        test_cross_encoder_asks_for_embeddings_torch_extra,
+        test_docs_keep_minilm_families_apart,
+        test_cross_encoder_asks_for_embeddings_extra,
+        test_cross_encoder_prefers_fastembed_when_installed,
+        test_cross_encoder_sentence_transformers_compat_backend,
         test_http_backend_posts_v1_embeddings,
         test_http_backend_retries_array_input_on_shape_error,
         test_http_backend_retries_429,

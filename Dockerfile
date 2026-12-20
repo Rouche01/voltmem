@@ -19,7 +19,7 @@ RUN set -eu; \
     if [ "$EMBEDDINGS" = "1" ]; then \
       pip install --no-cache-dir -e ".[sidecar,embeddings]" \
       && python -c "from fastembed import TextEmbedding; m = TextEmbedding(model_name='sentence-transformers/all-MiniLM-L6-v2'); next(m.embed(['voltmem bake probe']))" \
-      && python -c "import importlib.util; assert importlib.util.find_spec('torch') is None, 'torch must not be installed in the default image'"; \
+      && python -c "import importlib.util; from pathlib import Path; assert importlib.util.find_spec('torch') is None, 'torch must not be installed in the default image'; assert importlib.util.find_spec('sentence_transformers') is None, 'sentence-transformers stays on embeddings-torch'; names=' '.join(p.name.lower() for p in Path('/opt/fastembed_cache').iterdir()); assert 'minilm' in names, names; assert 'ms-marco' not in names and 'xenova' not in names, names"; \
     else \
       pip install --no-cache-dir -e ".[sidecar]"; \
     fi
