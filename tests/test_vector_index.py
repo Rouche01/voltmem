@@ -224,6 +224,38 @@ def test_sqlite_index_rejects_mixed_dims():
     idx.close()
 
 
+def test_layer_startup_rejects_existing_db_dim_mismatch():
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = str(Path(tmp) / "dims.db")
+        with MemoryLayer(
+            db,
+            similarity_fn=_toy_similarity,
+            embed_fn=_toy_embed,
+            vector_index="sqlite",
+            namespace="test",
+        ) as mem:
+            mem.write("User lives in Berlin", domain="location")
+
+        def other_embed(text: str) -> list[float]:
+            return [0.1, 0.2]
+
+        try:
+            MemoryLayer(
+                db,
+                similarity_fn=lambda a, b: 0.0,
+                embed_fn=other_embed,
+                vector_index="sqlite",
+                namespace="test",
+            )
+        except ValueError as exc:
+            assert "vector dim mismatch" in str(exc)
+            assert "startup probe" in str(exc)
+            return
+        raise AssertionError("opening a DB with a different embed dim should fail")
+
+
 def test_brute_index_rejects_mixed_dims():
     idx = BruteForceVectorIndex()
     idx.upsert("a", "u1", "location", [1.0, 0.0, 0.0])
@@ -251,6 +283,7 @@ if __name__ == "__main__":
         test_remove_and_clear_drop_vectors,
         test_vector_index_off_preserves_behavior,
         test_sqlite_index_rejects_mixed_dims,
+        test_layer_startup_rejects_existing_db_dim_mismatch,
         test_brute_index_rejects_mixed_dims,
     ]
     passed = failed = 0

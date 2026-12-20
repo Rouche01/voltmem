@@ -248,6 +248,19 @@ class MemoryLayer:
             )
         else:
             self._vector_index = vector_index
+        if self._embed_fn is not None and self._vector_index is not None:
+            stored_dim = getattr(self._vector_index, "stored_dim", None)
+            if callable(stored_dim):
+                stored = stored_dim()
+                if stored is not None:
+                    probe = self._embed_fn("voltmem backend probe")
+                    if len(probe) != stored:
+                        raise ValueError(
+                            "vector dim mismatch: index has "
+                            f"{stored}-d vectors, startup probe used "
+                            f"{len(probe)}-d. Re-embed existing memories or "
+                            "start a new database."
+                        )
         # extractor powers the batteries-included remember(): infers domain and
         # contradiction so callers don't hand-supply them. Default is the
         # dependency-free heuristic; pass LLMExtractor() for higher quality.

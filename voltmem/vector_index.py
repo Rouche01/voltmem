@@ -118,6 +118,9 @@ class BruteForceVectorIndex:
         self._rows[(namespace, item_id)] = (domain, event_id, list(vector))
         self._dim = len(vector)
 
+    def stored_dim(self) -> int | None:
+        return self._dim
+
     def delete(self, item_id: str, namespace: str) -> None:
         self._rows.pop((namespace, item_id), None)
         if not self._rows:
@@ -209,6 +212,10 @@ class SqliteVectorIndex:
                 "vector index already mixes dimensions "
                 f"{sorted(dims)}. Re-embed existing memories or start a new database."
             )
+
+    def stored_dim(self) -> int | None:
+        dims = self._stored_dims()
+        return dims[0] if dims else None
 
     def _require_dim(self, dim: int, *, action: str) -> None:
         dims = self._stored_dims()

@@ -70,9 +70,11 @@ python -m sidecar
 |---|---|---|
 | `VOLTMEM_DB_PATH` | `voltmem_sidecar.db` | SQLite path (use `/data/voltmem.db` in Docker). File DBs use WAL automatically. |
 | `VOLTMEM_EMBEDDINGS` | `1` (truthy) | `0`/`false` disables the embedder. Slim image default; search uses the hashing scorer. |
-| `VOLTMEM_EMBED_BACKEND` | `auto` | Runtime / loader: `auto`, `fastembed`, `sentence-transformers`, `ollama`, or `hashing`. Default auto prefers FastEmbed when installed. |
-| `VOLTMEM_EMBED_MODEL` | backend default | Checkpoint the chosen backend loads. FastEmbed MiniLM id is `sentence-transformers/all-MiniLM-L6-v2` (384-d). |
-| `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. |
+| `VOLTMEM_EMBED_BACKEND` | `auto` | Runtime / loader: `auto`, `fastembed`, `sentence-transformers`, `ollama`, `http`, or `hashing`. Default auto prefers FastEmbed when installed. `http` is opt-in. |
+| `VOLTMEM_EMBED_MODEL` | backend default | Checkpoint the chosen backend loads. FastEmbed MiniLM id is `sentence-transformers/all-MiniLM-L6-v2` (384-d). Required when backend is `http`. |
+| `VOLTMEM_EMBED_BASE_URL` | _(unset)_ | Remote embed host for `VOLTMEM_EMBED_BACKEND=http`. Requests go to `{base}/v1/embeddings`. |
+| `VOLTMEM_EMBED_API_KEY` | _(empty)_ | Optional Bearer token for the `http` embed backend. Leave empty for an unauthenticated local server. |
+| `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL when the embed backend is `ollama` or auto falls through to it. Native Ollama uses `/api/embeddings`, not `/v1/embeddings`. |
 | `VOLTMEM_API_KEY` | _(empty)_ | When set, require matching `X-API-Key` on `/v1/*` |
 | `VOLTMEM_PROFILE` | `default` | Built-in domain registry and classifier. One process, one profile. App kinds via `VOLTMEM_DOMAINS_FILE`. |
 | `VOLTMEM_DOMAINS_FILE` | _(unset)_ | JSON file merged at startup: `domains` (`name`, `volatility`, optional `slot`) and optional `keywords`. Keyword hints run before the profile classifier. |
@@ -89,13 +91,17 @@ python -m sidecar
 | `HOST` | `0.0.0.0` | Bind address (`python -m sidecar`) |
 | `PORT` | `8080` | Listen port |
 
-`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
+`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, remote HTTP, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
 
-`:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it.
+`:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it. Native Ollama uses `POST {url}/api/embeddings` with `{ model, prompt }`. Remote HTTP is also opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`) and talks `POST {base}/v1/embeddings`. `input` is sent as a string; a 400 or 422 shape rejection retries once with a one-item array. Use `ollama` for a native Ollama daemon. Use `http` for TEI, LiteLLM, or another `/v1/embeddings` server.
 
-Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. The SQLite vector index rejects mixed dimensions.
+Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
 
-`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
+Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
+
+Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. That includes swapping a remote `http` or Ollama model whose vectors are not 384-d. Startup probes the embedder once and fails if the existing index dim does not match. The SQLite vector index also rejects mixed dimensions on write and search. An explicit backend that cannot embed fails at startup, not on the first search.
+
+`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set. Keep `VOLTMEM_EMBED_API_KEY` on the sidecar process; do not send it to `/ui` or the browser.
 
 ## API
 

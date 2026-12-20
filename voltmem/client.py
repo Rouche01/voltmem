@@ -73,6 +73,26 @@ def _resolve_embed_model(embed_model: str | None) -> str | None:
     return name or None
 
 
+def _resolve_embed_base_url(embed_base_url: str | None) -> str | None:
+    raw = embed_base_url
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_EMBED_BASE_URL")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
+def _resolve_embed_api_key(embed_api_key: str | None) -> str | None:
+    raw = embed_api_key
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_EMBED_API_KEY")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
 def create_memory(
     db_path: str | Path = "voltmem.db",
     user_id: str = "default",
@@ -90,6 +110,9 @@ def create_memory(
     llm_model: str = "qwen2.5-coder:14b",
     embed_backend: str | None = None,
     embed_model: str | None = None,
+    embed_base_url: str | None = None,
+    embed_api_key: str | None = None,
+    embed_headers: dict[str, str] | None = None,
     **kwargs: Any,
 ) -> "Memory":
     """Create a production-ready memory instance with sensible defaults.
@@ -97,8 +120,10 @@ def create_memory(
     Auto-detects an embedding backend when ``embeddings=True``
     (fastembed → sentence-transformers → Ollama → offline hashing fallback).
     ``embed_backend="auto"`` or unset keeps that order.
-    ``VOLTMEM_EMBED_BACKEND`` and ``VOLTMEM_EMBED_MODEL`` apply when the
-    matching arguments are omitted.
+    ``VOLTMEM_EMBED_BACKEND``, ``VOLTMEM_EMBED_MODEL``,
+    ``VOLTMEM_EMBED_BASE_URL``, and ``VOLTMEM_EMBED_API_KEY`` apply when the
+    matching arguments are omitted. ``embed_backend="http"`` uses
+    ``POST {base}/v1/embeddings`` and is opt-in; auto-detect does not select it.
 
     Parameters
     ----------
@@ -140,6 +165,9 @@ def create_memory(
             backend=_resolve_embed_backend(embed_backend),
             model=_resolve_embed_model(embed_model),
             ollama_url=ollama_url,
+            embed_base_url=_resolve_embed_base_url(embed_base_url),
+            embed_api_key=_resolve_embed_api_key(embed_api_key),
+            embed_headers=embed_headers,
             verbose=verbose,
         )
 
