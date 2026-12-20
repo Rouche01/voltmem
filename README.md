@@ -1,6 +1,6 @@
 # VoltMem
 
-[![Version](https://img.shields.io/badge/version-0.7.0-blue)](https://pypi.org/project/voltmem/)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue)](https://pypi.org/project/voltmem/)
 [![Python](https://img.shields.io/pypi/pyversions/voltmem)](https://pypi.org/project/voltmem/)
 [![License: MIT](https://img.shields.io/pypi/l/voltmem)](https://github.com/Rouche01/voltmem/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21962419.svg)](https://doi.org/10.5281/zenodo.21962419)
@@ -18,6 +18,19 @@ volatile memories rank lower at search time.
 > Mem0 remembers relevant facts. VoltMem remembers **current truth**.
 
 **Research & benchmarks:** [docs/RESEARCH.md](docs/RESEARCH.md) · **Known limits & roadmap:** [docs/OPEN_PROBLEMS.md](docs/OPEN_PROBLEMS.md) · **Sleeptime roadmap:** [docs/SCHEDULE.md](docs/SCHEDULE.md) · **Control-law spec (Lean):** [lean/README.md](lean/README.md) · **Related FEP research (sibling):** [docs/RELATED.md](docs/RELATED.md)
+
+### What’s new in 0.8.0
+
+- **Optional FastEmbed cross-encoder** — `CrossEncoderVerifier` prefers
+  FastEmbed `TextCrossEncoder` from the `embeddings` extra
+  (`Xenova/ms-marco-MiniLM-L-6-v2`). `sentence-transformers` stays on
+  `embeddings-torch` as compat. The checker stays opt-in; auto linking is
+  still the Ollama LLM
+- **Verifier URL wiring** — `create_memory(ollama_url=..., llm_model=...)`
+  now reaches the default sleeptime verifier. Sidecar `VOLTMEM_OLLAMA_URL`
+  is that host
+- **Sidecar image** — `:latest` still bakes only the MiniLM embedder and
+  stays Torch-free. The cross-encoder is not downloaded at image start
 
 ### What’s new in 0.7.0
 
