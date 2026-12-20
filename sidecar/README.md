@@ -93,7 +93,11 @@ python -m sidecar
 
 `VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, remote HTTP, or hashing. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend.
 
-`:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it. Remote HTTP is also opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`) and talks `POST {base}/v1/embeddings`. Use `ollama` for a native Ollama daemon. Use `http` for TEI, LiteLLM, or another `/v1/embeddings` server.
+`:latest` ships FastEmbed ONNX MiniLM. `:slim` ships hashing. Ollama is an opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`); the image does not pack it. Native Ollama uses `POST {url}/api/embeddings` with `{ model, prompt }`. Remote HTTP is also opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`) and talks `POST {base}/v1/embeddings`. Use `ollama` for a native Ollama daemon. Use `http` for TEI, LiteLLM, or another `/v1/embeddings` server.
+
+Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
+
+Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
 
 Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. The SQLite vector index rejects mixed dimensions.
 

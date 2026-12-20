@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: keep-ollama
     content: "Retain native ollama backend (or thin wrapper). Document that some Ollama builds expose OpenAI-compatible routes—either URL works if configured correctly."
-    status: pending
+    status: completed
   - id: dim-warnings
     content: "Document dim mismatch risk when swapping remote models; probe embed once at startup; fail loud if configured backend cannot embed."
     status: pending
@@ -129,5 +129,5 @@ Ollama remains available in both phases.
 ## Decisions to lock in implementation
 
 - Backend name: locked as `http` (provider-neutral). Wire format remains `/v1/embeddings`.
-- Whether Ollama OpenAI-compat port is documented as using `http` backend or only native `ollama`.  
+- Ollama OpenAI-compat port: documented as optional `http`; native daemon stays `ollama`.  
 - Batch `input: string[]` support now vs later.

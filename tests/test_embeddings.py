@@ -380,6 +380,58 @@ def test_auto_detect_does_not_try_http():
     assert "openai" not in seen
 
 
+class _OllamaEmbedHandler(BaseHTTPRequestHandler):
+    last_path = None
+    last_body = None
+
+    def log_message(self, format, *args):  # noqa: A003
+        return
+
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length).decode())
+        type(self).last_path = self.path
+        type(self).last_body = body
+        if self.path != "/api/embeddings":
+            self.send_error(404)
+            return
+        payload = json.dumps({"embedding": [0.2, 0.4, 0.6]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+@contextmanager
+def _ollama_server():
+    _OllamaEmbedHandler.last_path = None
+    _OllamaEmbedHandler.last_body = None
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _OllamaEmbedHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host, port = server.server_address
+        yield f"http://{host}:{port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_native_ollama_backend_posts_api_embeddings():
+    with _ollama_server() as url:
+        sim = EmbeddingSimilarity(
+            backend="ollama",
+            model="nomic-embed-text",
+            ollama_url=url,
+        )
+        assert sim.backend == "ollama"
+        assert sim.embed("abcd") == [0.2, 0.4, 0.6]
+        assert _OllamaEmbedHandler.last_path == "/api/embeddings"
+        assert _OllamaEmbedHandler.last_body["prompt"] == "abcd"
+        assert "input" not in _OllamaEmbedHandler.last_body
+
+
 def test_sidecar_pool_honors_embed_env():
     from sidecar.memory_pool import MemoryPool
 
@@ -439,6 +491,7 @@ if __name__ == "__main__":
         test_http_backend_omits_auth_when_key_empty,
         test_http_backend_sends_bearer_and_extra_headers,
         test_auto_detect_does_not_try_http,
+        test_native_ollama_backend_posts_api_embeddings,
         test_sidecar_pool_honors_embed_env,
     ]
     passed = failed = 0
