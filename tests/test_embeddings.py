@@ -211,6 +211,8 @@ def test_cross_encoder_asks_for_embeddings_torch_extra():
 class _HttpEmbedHandler(BaseHTTPRequestHandler):
     calls = 0
     fail_first = 0
+    last_authorization = None
+    last_extra = None
 
     def log_message(self, format, *args):  # noqa: A003
         return
@@ -219,6 +221,8 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length).decode())
         type(self).calls += 1
+        type(self).last_authorization = self.headers.get("Authorization")
+        type(self).last_extra = self.headers.get("X-Voltmem-Embed")
         if self.path != "/v1/embeddings":
             self.send_error(404)
             return
@@ -243,6 +247,8 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
 def _http_server(*, fail_first: int = 0):
     _HttpEmbedHandler.calls = 0
     _HttpEmbedHandler.fail_first = fail_first
+    _HttpEmbedHandler.last_authorization = None
+    _HttpEmbedHandler.last_extra = None
     server = ThreadingHTTPServer(("127.0.0.1", 0), _HttpEmbedHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -292,6 +298,30 @@ def test_http_backend_requires_base_url_and_model():
         assert "model" in str(exc)
         return
     raise AssertionError("http backend should require model")
+
+
+def test_http_backend_omits_auth_when_key_empty():
+    with _http_server() as base:
+        EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url=base,
+            embed_api_key="  ",
+        )
+        assert _HttpEmbedHandler.last_authorization is None
+
+
+def test_http_backend_sends_bearer_and_extra_headers():
+    with _http_server() as base:
+        EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url=base,
+            embed_api_key="secret-token",
+            embed_headers={"X-Voltmem-Embed": "tei"},
+        )
+        assert _HttpEmbedHandler.last_authorization == "Bearer secret-token"
+        assert _HttpEmbedHandler.last_extra == "tei"
 
 
 def test_auto_detect_does_not_try_http():
@@ -347,6 +377,8 @@ if __name__ == "__main__":
         test_http_backend_posts_v1_embeddings,
         test_http_backend_retries_429,
         test_http_backend_requires_base_url_and_model,
+        test_http_backend_omits_auth_when_key_empty,
+        test_http_backend_sends_bearer_and_extra_headers,
         test_auto_detect_does_not_try_http,
         test_sidecar_pool_honors_embed_env,
     ]

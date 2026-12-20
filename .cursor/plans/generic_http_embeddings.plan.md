@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: auth-config
     content: "Support base_url, api_key (Authorization Bearer), optional extra headers; empty key for local unauthenticated TEI."
-    status: pending
+    status: completed
   - id: auto-order-env
     content: "Plumb VOLTMEM_EMBED_BACKEND=http|ollama|fastembed|… VOLTMEM_EMBED_BASE_URL VOLTMEM_EMBED_API_KEY VOLTMEM_EMBED_MODEL into sidecar + create_memory. Document ollama vs http."
     status: pending

@@ -91,12 +91,17 @@ class EmbeddingSimilarity:
         model: Optional[str] = None,
         ollama_url: str = "http://localhost:11434",
         embed_base_url: Optional[str] = None,
+        embed_api_key: Optional[str] = None,
+        embed_headers: Optional[dict[str, str]] = None,
         dim: int = 256,
         verbose: bool = False,
     ):
         self.model = model
         self.ollama_url = ollama_url.rstrip("/")
         self.embed_base_url = embed_base_url.rstrip("/") if embed_base_url else None
+        key = (embed_api_key or "").strip()
+        self.embed_api_key = key or None
+        self.embed_headers = dict(embed_headers) if embed_headers else {}
         self.dim = dim
         self.verbose = verbose
         self._cache: dict[str, list[float]] = {}
@@ -171,9 +176,14 @@ class EmbeddingSimilarity:
                 raise ValueError("http backend requires model")
             model_name = self.model
             url = _http_embeddings_url(self.embed_base_url)
+            headers = dict(self.embed_headers)
+            if self.embed_api_key:
+                headers["Authorization"] = f"Bearer {self.embed_api_key}"
 
             def embed(text: str) -> list[float]:
-                data = _post_json(url, {"model": model_name, "input": text})
+                data = _post_json(
+                    url, {"model": model_name, "input": text}, headers=headers or None
+                )
                 rows = data.get("data") or []
                 if not rows or "embedding" not in rows[0]:
                     raise ValueError("http embeddings response missing data[0].embedding")
