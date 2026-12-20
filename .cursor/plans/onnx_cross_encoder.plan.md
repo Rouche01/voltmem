@@ -4,10 +4,10 @@ overview: "Parked follow-up. Move the optional CrossEncoderVerifier from sentenc
 todos:
   - id: after-prereqs
     content: "Start only after onnx_default_embeddings has landed (docs-tags + tests-ci). Do not mix this with HTTP embeddings. HTTP remains the next product plan."
-    status: pending
+    status: completed
   - id: score-probe
     content: "Probe FastEmbed TextCrossEncoder vs sentence-transformers CrossEncoder on the linking pairs: same-pair score correlation, career vs Python/Japanese ranking, CPU/RAM. Record whether Xenova/ms-marco-MiniLM-L-6-v2 is the catalog id for the current ST checkpoint."
-    status: pending
+    status: completed
   - id: lock-stack
     content: "Lock runtime, catalog model id, extra layout, and cache path. Keep the current pin fastembed>=0.9.1,<0.11 unless the probe proves TextCrossEncoder needs a bump. Do not add Torch."
     status: pending
@@ -77,6 +77,24 @@ Same product job as today: embeddings recall, a second stage decides same-fact. 
 | Tuning the threshold on held-out | `cross_encoder_eval.py` already forbids that |
 | Answerability rerank for retrieval (Problem 3) | Separate open problem |
 
+## Probe results
+
+Recorded 2026-12-20 on branch `onnx-cross-encoder` with `experiments/cross_encoder_onnx_probe.py`. FastEmbed 0.10.0, sentence-transformers 5.6.0, Torch present only for the ST side of the probe. 80 linking pairs, `(stored, new)` order.
+
+| Measure | sentence-transformers | FastEmbed |
+|---|---|---|
+| Model id | `cross-encoder/ms-marco-MiniLM-L-6-v2` | `Xenova/ms-marco-MiniLM-L-6-v2` (catalog listed) |
+| Score scale | raw logits, min `-11.299`, max `7.174` | same raw logits |
+| Pearson / Spearman | — | `1.0000` / `1.0000` |
+| mean / max \|delta\| | — | `0.0000` / `0.0000` |
+| Load | 4.43s, RSS 487 MB | 9.61s first fetch, RSS 644 MB |
+| Score 80 pairs | 0.93s, 11.7 ms/pair | 0.16s, 2.0 ms/pair |
+| Career change | `-6.343` | `-6.343` |
+| Python vs Japanese | `2.878` | `2.878` |
+| Trap outranks career? | yes | yes |
+
+`Xenova/ms-marco-MiniLM-L-6-v2` is the Transformers.js / ONNX export of the current ST checkpoint. Scores matched to the printed precision, so a FastEmbed port can keep the existing raw-logit DEV threshold path. A follow-up load scored the career pair at `-6.343` with Torch unimported. Ranking inversion is unchanged: Python/Japanese still outranks career change. CE stays opt-in.
+
 ## Current facts
 
 Recorded 2026-12-19 on branch `onnx-default-embeddings`. These are starting notes, not locked decisions.
@@ -133,7 +151,7 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 
 ## Success criteria
 
-- [ ] FastEmbed `TextCrossEncoder` scores pairs with Torch absent  
+- [x] FastEmbed `TextCrossEncoder` scores pairs with Torch absent — career pair scored `-6.343` with `torch` and `sentence_transformers` unimported  
 - [ ] sentence-transformers CE still works when `embeddings-torch` is installed  
 - [ ] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
 - [ ] Ranking inversion, if still present, is reported and CE stays opt-in  
