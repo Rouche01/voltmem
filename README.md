@@ -1,6 +1,6 @@
 # VoltMem
 
-[![Version](https://img.shields.io/badge/version-0.6.0-blue)](https://pypi.org/project/voltmem/)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue)](https://pypi.org/project/voltmem/)
 [![Python](https://img.shields.io/pypi/pyversions/voltmem)](https://pypi.org/project/voltmem/)
 [![License: MIT](https://img.shields.io/pypi/l/voltmem)](https://github.com/Rouche01/voltmem/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21962419.svg)](https://doi.org/10.5281/zenodo.21962419)
@@ -18,6 +18,17 @@ volatile memories rank lower at search time.
 > Mem0 remembers relevant facts. VoltMem remembers **current truth**.
 
 **Research & benchmarks:** [docs/RESEARCH.md](docs/RESEARCH.md) · **Known limits & roadmap:** [docs/OPEN_PROBLEMS.md](docs/OPEN_PROBLEMS.md) · **Sleeptime roadmap:** [docs/SCHEDULE.md](docs/SCHEDULE.md) · **Control-law spec (Lean):** [lean/README.md](lean/README.md) · **Related FEP research (sibling):** [docs/RELATED.md](docs/RELATED.md)
+
+### What’s new in 0.7.0
+
+- **HTTP embeddings** — opt-in `embed_backend="http"` posts to
+  `{base}/v1/embeddings`. Set `VOLTMEM_EMBED_BACKEND=http`,
+  `VOLTMEM_EMBED_BASE_URL`, and `VOLTMEM_EMBED_MODEL`. Auto-detect still
+  prefers FastEmbed and never selects `http`
+- **Native Ollama stays** — `ollama` keeps `/api/embeddings`. An Ollama
+  `/v1/embeddings` port is configured as `http`
+- **Startup dim probe** — a model or remote backend whose vectors do not
+  match the existing index fails at startup. Re-embed or start a new DB
 
 ### What’s new in 0.6.0
 
