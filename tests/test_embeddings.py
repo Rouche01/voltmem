@@ -325,6 +325,19 @@ def test_http_backend_retries_429():
         assert _HttpEmbedHandler.calls >= 2
 
 
+def test_http_backend_fails_loud_when_server_unreachable():
+    try:
+        EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url="http://127.0.0.1:9",
+        )
+    except RuntimeError as exc:
+        assert "http" in str(exc)
+        return
+    raise AssertionError("unreachable http backend should fail at startup probe")
+
+
 def test_http_backend_requires_base_url_and_model():
     try:
         EmbeddingSimilarity(backend="http", model="text-embedding-3-small")
@@ -487,6 +500,7 @@ if __name__ == "__main__":
         test_cross_encoder_asks_for_embeddings_torch_extra,
         test_http_backend_posts_v1_embeddings,
         test_http_backend_retries_429,
+        test_http_backend_fails_loud_when_server_unreachable,
         test_http_backend_requires_base_url_and_model,
         test_http_backend_omits_auth_when_key_empty,
         test_http_backend_sends_bearer_and_extra_headers,

@@ -99,7 +99,7 @@ Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=ht
 
 Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
 
-Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. The SQLite vector index rejects mixed dimensions.
+Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. That includes swapping a remote `http` or Ollama model whose vectors are not 384-d. Startup probes the embedder once and fails if the existing index dim does not match. The SQLite vector index also rejects mixed dimensions on write and search. An explicit backend that cannot embed fails at startup, not on the first search.
 
 `GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
 

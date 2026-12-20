@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: dim-warnings
     content: "Document dim mismatch risk when swapping remote models; probe embed once at startup; fail loud if configured backend cannot embed."
-    status: pending
+    status: completed
   - id: docs-examples
     content: "SIDECAR.md — examples for local TEI, LiteLLM, OpenAI-compatible proxy; security note (do not expose API key on /ui)."
     status: pending
