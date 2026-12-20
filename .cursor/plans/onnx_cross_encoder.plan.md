@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: linking-retest
     content: "Re-run experiments/cross_encoder_eval.py on both runtimes. DEV-fit only. Held-out 56 frozen. Ranking inversion is a stop. Record ST vs FastEmbed vs Ollama LLM."
-    status: pending
+    status: completed
   - id: keep-default-verifier
     content: "Auto link_verifier stays LLMLinkVerifier / Ollama at sleeptime. Cross-encoder stays opt-in even if ONNX scores match PyTorch."
     status: pending
@@ -95,6 +95,18 @@ Recorded 2026-12-20 on branch `onnx-cross-encoder` with `experiments/cross_encod
 
 `Xenova/ms-marco-MiniLM-L-6-v2` is the Transformers.js / ONNX export of the current ST checkpoint. Scores matched to the printed precision, so a FastEmbed port can keep the existing raw-logit DEV threshold path. A follow-up load scored the career pair at `-6.343` with Torch unimported. Ranking inversion is unchanged: Python/Japanese still outranks career change. CE stays opt-in.
 
+## Linking retest
+
+Recorded 2026-12-20. `experiments/cross_encoder_eval.py --backend fastembed` and `--backend sentence-transformers`. DEV threshold fitted only on the 24-pair DEV split, then frozen. Held-out 56 not swept. `remember()` recall used FastEmbed MiniLM at 0.30. Ollama `qwen2.5-coder:14b` re-scored from the existing Battery H cache (`VERIFY_BACKEND=ollama VERIFY_PROMPTS=v2`, 0 new calls).
+
+| Runtime | Career | Python/Japanese | Trap outranks career? | DEV t | Held-out must-link | Held-out false merges | Held-out total |
+|---|---|---|---|---|---|---|---|
+| FastEmbed CE | `-6.343` | `2.878` | yes | `-1.3023` | 17/28 | 3/28 | 42/56 |
+| sentence-transformers CE | `-6.343` | `2.878` | yes | `-1.3023` | 17/28 | 3/28 | 42/56 |
+| Ollama `qwen2.5-coder:14b` | — | — | — | — | 21/28 | 0/28 | 49/56 |
+
+Both CE runtimes fail the promotion bar: ranking inverted, 17/28 < 21/28, 3 merges > 2. Stop. Do not retune. CE stays opt-in. Default verifier stays the LLM.
+
 ## Locked stack
 
 Locked 2026-12-20 after the score probe. Implementation follows this table.
@@ -169,8 +181,8 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 
 - [x] FastEmbed `TextCrossEncoder` scores pairs with Torch absent — career pair scored `-6.343` with `torch` and `sentence_transformers` unimported  
 - [x] sentence-transformers CE still works when `embeddings-torch` is installed  
-- [ ] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
-- [ ] Ranking inversion, if still present, is reported and CE stays opt-in  
+- [x] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
+- [x] Ranking inversion, if still present, is reported and CE stays opt-in  
 - [ ] Auto verifier remains `LLMLinkVerifier`  
 - [ ] `:latest` still has no Torch and does not load the CE model  
 - [ ] HTTP embeddings plan remains separate  
