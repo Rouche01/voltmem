@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: docs-examples
     content: "SIDECAR.md — examples for local TEI, LiteLLM, OpenAI-compatible proxy; security note (do not expose API key on /ui)."
-    status: pending
+    status: completed
   - id: tests
     content: "Mock HTTP embeddings server tests; sidecar env integration with VOLTMEM_EMBEDDINGS=1 and backend=http."
     status: pending

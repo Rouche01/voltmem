@@ -101,7 +101,7 @@ Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, 
 
 Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. That includes swapping a remote `http` or Ollama model whose vectors are not 384-d. Startup probes the embedder once and fails if the existing index dim does not match. The SQLite vector index also rejects mixed dimensions on write and search. An explicit backend that cannot embed fails at startup, not on the first search.
 
-`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
+`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set. Keep `VOLTMEM_EMBED_API_KEY` on the sidecar process; do not send it to `/ui` or the browser.
 
 ## API
 

@@ -156,6 +156,47 @@ python -m sidecar
 
 `VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, remote HTTP, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `http` is never selected by auto. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. Existing 384-d MiniLM databases keep working across that runtime swap. Changing the model or dimension needs a re-embed or a new database, including a remote `http` or Ollama model that is not 384-d. Startup probes the embedder and fails if the existing index dim does not match. The vector index rejects mixed dimensions. `VOLTMEM_OLLAMA_URL` is the daemon URL for the native Ollama embed path (`/api/embeddings`). `VOLTMEM_EMBED_BASE_URL` and optional `VOLTMEM_EMBED_API_KEY` are for `http` (`/v1/embeddings`). An Ollama `/v1/embeddings` port, when present, is configured as `http`. Full env table: [sidecar/README.md](../sidecar/README.md).
 
+### Remote HTTP embeddings
+
+`:latest` still embeds in-process with FastEmbed. Use `http` only when you already run a separate embed server. The sidecar posts `{ "model", "input" }` to `{VOLTMEM_EMBED_BASE_URL}/v1/embeddings`. Leave `VOLTMEM_EMBED_API_KEY` empty for an unauthenticated local server.
+
+Local TEI:
+
+```bash
+# TEI listening on the same host or Docker network. No API key.
+export VOLTMEM_EMBEDDINGS=1
+export VOLTMEM_EMBED_BACKEND=http
+export VOLTMEM_EMBED_BASE_URL=http://127.0.0.1:8081
+export VOLTMEM_EMBED_MODEL=BAAI/bge-small-en-v1.5
+python -m sidecar
+```
+
+LiteLLM proxy:
+
+```bash
+export VOLTMEM_EMBEDDINGS=1
+export VOLTMEM_EMBED_BACKEND=http
+export VOLTMEM_EMBED_BASE_URL=http://127.0.0.1:4000
+export VOLTMEM_EMBED_MODEL=text-embedding-3-small
+export VOLTMEM_EMBED_API_KEY=replace-me   # omit if the proxy is open on loopback
+python -m sidecar
+```
+
+Generic `/v1/embeddings` gateway:
+
+```bash
+export VOLTMEM_EMBEDDINGS=1
+export VOLTMEM_EMBED_BACKEND=http
+export VOLTMEM_EMBED_BASE_URL=https://embeddings.example
+export VOLTMEM_EMBED_MODEL=your-embed-model
+export VOLTMEM_EMBED_API_KEY=replace-me
+python -m sidecar
+```
+
+Keep the embed API key in the sidecar environment. Do not put `VOLTMEM_EMBED_API_KEY` in `/ui`, client code, or a browser. `/ui` is unauthenticated; it only asks for `VOLTMEM_API_KEY` and a tenant id. Bind open TEI or proxy ports to loopback or a private network.
+
+A remote model with a different dimension needs a re-embed or a new `VOLTMEM_DB_PATH`.
+
 ---
 
 ## Production checklist
@@ -206,7 +247,7 @@ Cloudflare Worker secrets: `VOLTMEM_URL`, `VOLTMEM_API_KEY` — never expose the
 
 ## Memory browser
 
-Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `app-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
+Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `app-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Do not paste `VOLTMEM_EMBED_API_KEY` into `/ui`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
 
 ---
 
