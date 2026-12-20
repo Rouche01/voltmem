@@ -44,6 +44,8 @@ class MemoryPool:
             ollama_url=ollama_url,
             embed_backend=os.environ.get("VOLTMEM_EMBED_BACKEND"),
             embed_model=os.environ.get("VOLTMEM_EMBED_MODEL"),
+            embed_base_url=os.environ.get("VOLTMEM_EMBED_BASE_URL"),
+            embed_api_key=os.environ.get("VOLTMEM_EMBED_API_KEY"),
         )
         # Same classifier the layer uses — keeps message-list extract aligned.
         layer_clf = self._root.layer._extractor

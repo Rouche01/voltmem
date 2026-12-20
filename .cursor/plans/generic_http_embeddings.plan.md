@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: auto-order-env
     content: "Plumb VOLTMEM_EMBED_BACKEND=http|ollama|fastembed|… VOLTMEM_EMBED_BASE_URL VOLTMEM_EMBED_API_KEY VOLTMEM_EMBED_MODEL into sidecar + create_memory. Document ollama vs http."
-    status: pending
+    status: completed
   - id: keep-ollama
     content: "Retain native ollama backend (or thin wrapper). Document that some Ollama builds expose OpenAI-compatible routes—either URL works if configured correctly."
     status: pending

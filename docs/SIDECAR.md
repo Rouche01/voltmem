@@ -80,7 +80,7 @@ A `sidecar-v*` tag publishes two images.
 | `:latest` / `:X.Y.Z` | FastEmbed ONNX MiniLM in-image, 384-d | Default. One pull, paraphrase search, no PyTorch. |
 | `:slim` / `:X.Y.Z-slim` | hashing | Minimal RAM. Enough when the query shares tokens with the stored text. |
 
-Ollama embeddings are opt-in: run a local daemon, set `VOLTMEM_EMBED_BACKEND=ollama` and `VOLTMEM_OLLAMA_URL`. The sidecar image does not pack Ollama.
+Ollama embeddings are opt-in: run a local daemon, set `VOLTMEM_EMBED_BACKEND=ollama` and `VOLTMEM_OLLAMA_URL`. The sidecar image does not pack Ollama. Remote HTTP embeddings are also opt-in: set `VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, and `VOLTMEM_EMBED_MODEL`. That path posts to `{base}/v1/embeddings`. Native Ollama stays on `/api/embeddings`.
 
 Hashing is enough when the query shares tokens with the stored text. The score floor is `0`, so those overlapping tokens still rank. Use the full image when a search must match a fact that shares no tokens with the query.
 
@@ -146,14 +146,15 @@ pip install "voltmem[sidecar,embeddings]"   # or: pip install -e ".[sidecar,embe
 export VOLTMEM_API_KEY=replace-me
 export VOLTMEM_DB_PATH=./voltmem_sidecar.db
 export VOLTMEM_EMBEDDINGS=1
-# optional: VOLTMEM_EMBED_BACKEND=auto|fastembed|sentence-transformers|ollama|hashing
+# optional: VOLTMEM_EMBED_BACKEND=auto|fastembed|sentence-transformers|ollama|http|hashing
 # optional: VOLTMEM_EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2
 # optional: VOLTMEM_OLLAMA_URL=http://localhost:11434
+# optional http backend: VOLTMEM_EMBED_BASE_URL=http://tei:80 VOLTMEM_EMBED_API_KEY=
 python -m sidecar
 # listens on 0.0.0.0:8080 by default
 ```
 
-`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. Existing 384-d MiniLM databases keep working across that runtime swap. Changing the model or dimension needs a re-embed or a new database; the vector index rejects mixed dimensions. `VOLTMEM_OLLAMA_URL` is the daemon URL for the Ollama embed path. Full env table: [sidecar/README.md](../sidecar/README.md).
+`VOLTMEM_EMBED_BACKEND` chooses the runtime: FastEmbed (ONNX), sentence-transformers (PyTorch), Ollama, remote HTTP, or hashing. Default `auto` prefers FastEmbed when the `embeddings` extra is installed. `http` is never selected by auto. `VOLTMEM_EMBED_MODEL` chooses the checkpoint that runtime loads. The default MiniLM model is still `all-MiniLM-L6-v2`, 384-d. FastEmbed’s catalog id for that checkpoint is `sentence-transformers/all-MiniLM-L6-v2`; the `sentence-transformers/` prefix is the publisher name and does not select the PyTorch backend. Existing 384-d MiniLM databases keep working across that runtime swap. Changing the model or dimension needs a re-embed or a new database; the vector index rejects mixed dimensions. `VOLTMEM_OLLAMA_URL` is the daemon URL for the native Ollama embed path (`/api/embeddings`). `VOLTMEM_EMBED_BASE_URL` and optional `VOLTMEM_EMBED_API_KEY` are for `http` (`/v1/embeddings`). Full env table: [sidecar/README.md](../sidecar/README.md).
 
 ---
 

@@ -165,6 +165,46 @@ def test_create_memory_reads_embed_env():
             assert sim.backend == "hashing"
 
 
+def test_create_memory_reads_http_embed_env():
+    with _http_server() as base:
+        with _env(
+            VOLTMEM_EMBED_BACKEND="http",
+            VOLTMEM_EMBED_MODEL="text-embedding-3-small",
+            VOLTMEM_EMBED_BASE_URL=base,
+            VOLTMEM_EMBED_API_KEY="env-token",
+        ):
+            with create_memory(":memory:", embeddings=True) as mem:
+                sim = mem.layer._similarity_fn
+                assert sim.backend == "http"
+                assert sim.model == "text-embedding-3-small"
+                assert sim.embed_base_url == base
+                assert sim.embed_api_key == "env-token"
+                assert _HttpEmbedHandler.last_authorization == "Bearer env-token"
+
+
+def test_create_memory_explicit_http_beats_env():
+    with _http_server() as base:
+        with _env(
+            VOLTMEM_EMBED_BACKEND="http",
+            VOLTMEM_EMBED_MODEL="env-model",
+            VOLTMEM_EMBED_BASE_URL="http://127.0.0.1:9",
+            VOLTMEM_EMBED_API_KEY="env-token",
+        ):
+            with create_memory(
+                ":memory:",
+                embeddings=True,
+                embed_backend="http",
+                embed_model="explicit-model",
+                embed_base_url=base,
+                embed_api_key="explicit-token",
+            ) as mem:
+                sim = mem.layer._similarity_fn
+                assert sim.model == "explicit-model"
+                assert sim.embed_base_url == base
+                assert sim.embed_api_key == "explicit-token"
+                assert _HttpEmbedHandler.last_authorization == "Bearer explicit-token"
+
+
 def test_create_memory_auto_env_keeps_detect_order():
     try:
         import fastembed  # noqa: F401
@@ -358,6 +398,23 @@ def test_sidecar_pool_honors_embed_env():
             finally:
                 pool.close()
 
+        with _http_server() as base:
+            db = str(Path(tmp) / "http.db")
+            with _env(
+                VOLTMEM_EMBED_BACKEND="http",
+                VOLTMEM_EMBED_MODEL="text-embedding-3-small",
+                VOLTMEM_EMBED_BASE_URL=base,
+                VOLTMEM_EMBED_API_KEY=None,
+            ):
+                pool = MemoryPool(db, embeddings=True)
+                try:
+                    sim = pool._root.layer._similarity_fn
+                    assert sim.backend == "http"
+                    assert sim.embed_base_url == base
+                    assert sim.embed_api_key is None
+                finally:
+                    pool.close()
+
 
 if __name__ == "__main__":
     tests = [
@@ -370,6 +427,8 @@ if __name__ == "__main__":
         test_auto_prefers_fastembed_when_installed,
         test_create_memory_explicit_hashing_beats_env,
         test_create_memory_reads_embed_env,
+        test_create_memory_reads_http_embed_env,
+        test_create_memory_explicit_http_beats_env,
         test_create_memory_auto_env_keeps_detect_order,
         test_default_extras_keep_torch_optional,
         test_auto_verifier_stays_on_ollama_llm,
