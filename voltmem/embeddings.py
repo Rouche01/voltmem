@@ -26,7 +26,9 @@ Backend auto-detection (first that works wins), overridable via backend=...:
 
 "http" is an explicit remote embeddings backend (`POST {base}/v1/embeddings`).
 It is opt-in and is not part of auto-detect. Compatible servers include TEI,
-LiteLLM, and other hosts that speak that request shape.
+LiteLLM, and other hosts that speak that request shape. Each call sends
+`input` as a string; if the server rejects that shape with 400 or 422, the
+same text is retried once as a one-item array.
 
 The returned callable maps a (query, content) pair to a similarity in [0, 1]
 (cosine similarity rescaled from [-1, 1]). Embeddings are cached per text.
@@ -71,6 +73,20 @@ def _post_json(url: str, payload: dict, headers: dict[str, str] | None = None) -
                 continue
             raise
     raise last_err  # type: ignore[misc]
+
+
+def _http_embedding_vector(data: dict) -> list[float]:
+    rows = data.get("data") or []
+    row = None
+    for item in rows:
+        if isinstance(item, dict) and item.get("index") == 0:
+            row = item
+            break
+    if row is None and rows and isinstance(rows[0], dict):
+        row = rows[0]
+    if row is None or "embedding" not in row:
+        raise ValueError("http embeddings response missing data[0].embedding")
+    return [float(x) for x in row["embedding"]]
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -180,14 +196,30 @@ class EmbeddingSimilarity:
             if self.embed_api_key:
                 headers["Authorization"] = f"Bearer {self.embed_api_key}"
 
+            prefer_array = False
+
             def embed(text: str) -> list[float]:
-                data = _post_json(
-                    url, {"model": model_name, "input": text}, headers=headers or None
-                )
-                rows = data.get("data") or []
-                if not rows or "embedding" not in rows[0]:
-                    raise ValueError("http embeddings response missing data[0].embedding")
-                return [float(x) for x in rows[0]["embedding"]]
+                nonlocal prefer_array
+                hdrs = headers or None
+
+                def post(as_array: bool) -> dict:
+                    payload_input: str | list[str] = [text] if as_array else text
+                    return _post_json(
+                        url,
+                        {"model": model_name, "input": payload_input},
+                        headers=hdrs,
+                    )
+
+                if prefer_array:
+                    return _http_embedding_vector(post(True))
+                try:
+                    return _http_embedding_vector(post(False))
+                except urllib.error.HTTPError as exc:
+                    if exc.code not in (400, 422):
+                        raise
+                    vec = _http_embedding_vector(post(True))
+                    prefer_array = True
+                    return vec
 
             return embed
 

@@ -130,4 +130,4 @@ Ollama remains available in both phases.
 
 - Backend name: locked as `http` (provider-neutral). Wire format remains `/v1/embeddings`.
 - Ollama OpenAI-compat port: documented as optional `http`; native daemon stays `ollama`.  
-- Batch `input: string[]` support now vs later.
+- Batch `input: string[]` support now vs later: send a string first; on 400/422 retry the same text as a one-item array. MemoryLayer batching stays later.

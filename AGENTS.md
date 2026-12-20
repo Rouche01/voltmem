@@ -116,7 +116,7 @@ Same idea on npm for `@voltmem/client`: workflow `publish-npm.yml`, environment 
 - `1` (default): FastEmbed + ONNX MiniLM (CPU, no PyTorch), tag `:latest` / version pin
 - `0`: hashing scorer, tag `:slim` / `:<version>-slim`
 - Ollama embeddings: opt-in local daemon (`VOLTMEM_EMBED_BACKEND=ollama`, `VOLTMEM_OLLAMA_URL`). Not packed into either image.
-- Remote HTTP embeddings: opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`). Posts to `{base}/v1/embeddings`. Not packed into either image.
+- Remote HTTP embeddings: opt-in (`VOLTMEM_EMBED_BACKEND=http`, `VOLTMEM_EMBED_BASE_URL`, `VOLTMEM_EMBED_MODEL`, optional `VOLTMEM_EMBED_API_KEY`). Posts to `{base}/v1/embeddings` with `input` as a string, then retries a one-item array on 400/422. Not packed into either image.
 
 Publish workflow: `.github/workflows/publish-sidecar.yml`, on tags `sidecar-v*` — multi-arch (`linux/amd64`, `linux/arm64`). `GET /health` and `GET /ui` stay unauthenticated. `/v1/*` requires `X-API-Key` when `VOLTMEM_API_KEY` is set.
 

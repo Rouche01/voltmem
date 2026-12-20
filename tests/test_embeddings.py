@@ -248,13 +248,23 @@ def test_cross_encoder_asks_for_embeddings_torch_extra():
     assert "pip install voltmem[embeddings]" not in src
 
 
+def _http_input_text(raw) -> str:
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, list) and len(raw) == 1 and isinstance(raw[0], str):
+        return raw[0]
+    raise ValueError("input must be a string or a one-item string array")
+
+
 class _HttpEmbedHandler(BaseHTTPRequestHandler):
     calls = 0
     fail_first = 0
+    reject_string = False
     last_authorization = None
     last_extra = None
     last_input = None
     last_path = None
+    seen_inputs: list = []
 
     def log_message(self, format, *args):  # noqa: A003
         return
@@ -267,13 +277,22 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
         type(self).last_extra = self.headers.get("X-Voltmem-Embed")
         type(self).last_input = body.get("input")
         type(self).last_path = self.path
+        type(self).seen_inputs.append(body.get("input"))
         if self.path != "/v1/embeddings":
             self.send_error(404)
             return
         if type(self).calls <= type(self).fail_first:
             self.send_error(429)
             return
-        text = body["input"]
+        raw = body.get("input")
+        if type(self).reject_string and isinstance(raw, str):
+            self.send_error(400)
+            return
+        try:
+            text = _http_input_text(raw)
+        except ValueError:
+            self.send_error(400)
+            return
         vec = [float(len(text)), 1.0, 0.5]
         payload = json.dumps({
             "object": "list",
@@ -288,13 +307,15 @@ class _HttpEmbedHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def _http_server(*, fail_first: int = 0):
+def _http_server(*, fail_first: int = 0, reject_string: bool = False):
     _HttpEmbedHandler.calls = 0
     _HttpEmbedHandler.fail_first = fail_first
+    _HttpEmbedHandler.reject_string = reject_string
     _HttpEmbedHandler.last_authorization = None
     _HttpEmbedHandler.last_extra = None
     _HttpEmbedHandler.last_input = None
     _HttpEmbedHandler.last_path = None
+    _HttpEmbedHandler.seen_inputs = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _HttpEmbedHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -318,6 +339,28 @@ def test_http_backend_posts_v1_embeddings():
         assert vec == [4.0, 1.0, 0.5]
         assert sim.embed("abcd") == vec
         assert _HttpEmbedHandler.calls == 2  # init probe + first embed; cache hits second
+        assert _HttpEmbedHandler.last_input == "abcd"
+        assert _HttpEmbedHandler.seen_inputs == [
+            "voltmem backend probe",
+            "abcd",
+        ]
+
+
+def test_http_backend_retries_array_input_on_shape_error():
+    with _http_server(reject_string=True) as base:
+        sim = EmbeddingSimilarity(
+            backend="http",
+            model="text-embedding-3-small",
+            embed_base_url=base,
+        )
+        assert sim.backend == "http"
+        assert sim.embed("abcd") == [4.0, 1.0, 0.5]
+        assert _HttpEmbedHandler.seen_inputs == [
+            "voltmem backend probe",
+            ["voltmem backend probe"],
+            ["abcd"],
+        ]
+        assert _HttpEmbedHandler.last_input == ["abcd"]
 
 
 def test_http_backend_retries_429():
@@ -573,6 +616,7 @@ if __name__ == "__main__":
         test_auto_verifier_stays_on_ollama_llm,
         test_cross_encoder_asks_for_embeddings_torch_extra,
         test_http_backend_posts_v1_embeddings,
+        test_http_backend_retries_array_input_on_shape_error,
         test_http_backend_retries_429,
         test_http_backend_fails_loud_when_server_unreachable,
         test_http_backend_requires_base_url_and_model,

@@ -158,7 +158,7 @@ python -m sidecar
 
 ### Remote HTTP embeddings
 
-`:latest` still embeds in-process with FastEmbed. Use `http` only when you already run a separate embed server. The sidecar posts `{ "model", "input" }` to `{VOLTMEM_EMBED_BASE_URL}/v1/embeddings`. Leave `VOLTMEM_EMBED_API_KEY` empty for an unauthenticated local server.
+`:latest` still embeds in-process with FastEmbed. Use `http` only when you already run a separate embed server. The sidecar posts `{ "model", "input" }` to `{VOLTMEM_EMBED_BASE_URL}/v1/embeddings` with `input` as a string. If that host rejects the string with 400 or 422, VoltMem retries the same text as a one-item array. Leave `VOLTMEM_EMBED_API_KEY` empty for an unauthenticated local server.
 
 Local TEI:
 
