@@ -232,6 +232,35 @@ def test_default_extras_keep_torch_optional():
     assert "fastembed" in all_extra
     assert "sentence-transformers" not in all_extra
     assert "torch" not in all_extra
+    docker = (ROOT / "Dockerfile").read_text()
+    assert "TextEmbedding" in docker
+    assert "all-MiniLM-L6-v2" in docker
+    assert "TextCrossEncoder" not in docker
+    assert "ms-marco" in docker
+    assert "xenova" in docker
+    assert "Xenova" not in docker
+    assert "torch must not be installed" in docker
+
+
+def test_sidecar_startup_does_not_load_cross_encoder():
+    import subprocess
+    import sys
+
+    probe = r"""
+import sys
+from sidecar.memory_pool import MemoryPool
+import tempfile
+pool = MemoryPool(tempfile.mktemp(suffix=".db"), embeddings=True)
+try:
+    assert "fastembed.rerank.cross_encoder" not in sys.modules
+    from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier
+    assert isinstance(pool._root.layer._link_verifier, LLMLinkVerifier)
+    assert not isinstance(pool._root.layer._link_verifier, CrossEncoderVerifier)
+    assert "fastembed.rerank.cross_encoder" not in sys.modules
+finally:
+    pool.close()
+"""
+    subprocess.check_call([sys.executable, "-c", probe], cwd=str(ROOT))
 
 
 def test_auto_verifier_stays_on_ollama_llm():
@@ -669,6 +698,7 @@ if __name__ == "__main__":
         test_create_memory_explicit_http_beats_env,
         test_create_memory_auto_env_keeps_detect_order,
         test_default_extras_keep_torch_optional,
+        test_sidecar_startup_does_not_load_cross_encoder,
         test_auto_verifier_stays_on_ollama_llm,
         test_cross_encoder_asks_for_embeddings_extra,
         test_cross_encoder_prefers_fastembed_when_installed,

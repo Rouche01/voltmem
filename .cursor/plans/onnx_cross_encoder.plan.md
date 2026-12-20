@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: keep-torch-out
     content: "Do not bake the cross-encoder into :latest. Do not reintroduce Torch. embeddings extra may expose TextCrossEncoder; sidecar default must not download or load the CE model."
-    status: pending
+    status: completed
   - id: docs-tests
     content: "Docs: two MiniLM families (embedder vs cross-encoder), catalog ids, opt-in verifier. Tests with a stub encoder plus an optional FastEmbed load probe. CI stays Torch-free."
     status: pending
@@ -115,6 +115,10 @@ Recorded 2026-12-20. `resolve_link_verifier("auto")` still returns `LLMLinkVerif
 
 While locking the sidecar path, `create_memory(ollama_url=..., llm_model=...)` was not forwarding those values to `MemoryLayer`, so the auto verifier stayed on `http://localhost:11434` even when `VOLTMEM_OLLAMA_URL` was set. That wiring is now forwarded. The embedder already honored the same URL.
 
+## Image lock
+
+Recorded 2026-12-20. Default `Dockerfile` still installs `.[sidecar,embeddings]`, bakes only `sentence-transformers/all-MiniLM-L6-v2`, and asserts Torch and sentence-transformers are absent. After bake, `/opt/fastembed_cache` contains `models--qdrant--all-minilm-l6-v2-onnx` and no `ms-marco` / Xenova entry. Sidecar `MemoryPool` startup does not import `fastembed.rerank.cross_encoder`. CI and publish probes repeat the cache and Torch checks. Local image `voltmem-sidecar:ci` passed that probe.
+
 ## Locked stack
 
 Locked 2026-12-20 after the score probe. Implementation follows this table.
@@ -192,7 +196,7 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 - [x] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
 - [x] Ranking inversion, if still present, is reported and CE stays opt-in  
 - [x] Auto verifier remains `LLMLinkVerifier`  
-- [ ] `:latest` still has no Torch and does not load the CE model  
+- [x] `:latest` still has no Torch and does not load the CE model  
 - [ ] HTTP embeddings plan remains separate  
 
 ## Decisions locked
