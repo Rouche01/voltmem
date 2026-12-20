@@ -242,10 +242,40 @@ def test_auto_verifier_stays_on_ollama_llm():
         assert not isinstance(mem.layer._link_verifier, CrossEncoderVerifier)
 
 
-def test_cross_encoder_asks_for_embeddings_torch_extra():
+def test_cross_encoder_asks_for_embeddings_extra():
     src = (ROOT / "voltmem" / "verify.py").read_text()
+    assert "pip install voltmem[embeddings]" in src
     assert "pip install voltmem[embeddings-torch]" in src
-    assert "pip install voltmem[embeddings]" not in src
+
+
+def test_cross_encoder_prefers_fastembed_when_installed():
+    try:
+        import fastembed  # noqa: F401
+    except ImportError:
+        return
+    ce = CrossEncoderVerifier()
+    assert ce.backend == "fastembed"
+    assert ce.model_name == "Xenova/ms-marco-MiniLM-L-6-v2"
+    score = ce.score(
+        "User explicitly said they changed careers and now work as a nurse",
+        "User works as a data analyst",
+    )
+    assert abs(score - (-6.343)) < 0.05
+
+
+def test_cross_encoder_sentence_transformers_compat_backend():
+    try:
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        return
+    ce = CrossEncoderVerifier(backend="sentence-transformers")
+    assert ce.backend == "sentence-transformers"
+    assert ce.model_name == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    score = ce.score(
+        "User explicitly said they changed careers and now work as a nurse",
+        "User works as a data analyst",
+    )
+    assert abs(score - (-6.343)) < 0.05
 
 
 def _http_input_text(raw) -> str:
@@ -614,7 +644,9 @@ if __name__ == "__main__":
         test_create_memory_auto_env_keeps_detect_order,
         test_default_extras_keep_torch_optional,
         test_auto_verifier_stays_on_ollama_llm,
-        test_cross_encoder_asks_for_embeddings_torch_extra,
+        test_cross_encoder_asks_for_embeddings_extra,
+        test_cross_encoder_prefers_fastembed_when_installed,
+        test_cross_encoder_sentence_transformers_compat_backend,
         test_http_backend_posts_v1_embeddings,
         test_http_backend_retries_array_input_on_shape_error,
         test_http_backend_retries_429,

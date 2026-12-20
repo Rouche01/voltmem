@@ -241,35 +241,84 @@ def fit_score_threshold(pos_scores: list[float], neg_scores: list[float]):
     return float(t), int(missed), int(merged)
 
 
+class _FastEmbedCrossEncoder:
+    """Adapter so FastEmbed ``rerank_pairs`` matches ``predict``."""
+
+    def __init__(self, model_name: str) -> None:
+        from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+        self._model = TextCrossEncoder(model_name=model_name)
+
+    def predict(self, pairs):
+        return [float(x) for x in self._model.rerank_pairs(pairs)]
+
+
 class CrossEncoderVerifier:
     """Stage-2 pair scorer. Embeddings still recall; this decides same-fact.
 
-    Default model is the MS MARCO MiniLM cross-encoder from the matching
-    research note: cheap (~10ms), standard IR middle stage. Threshold must be
-    fitted on the DEV split of ``linking_pairs`` — never on held-out.
+    Default runtime is FastEmbed ``TextCrossEncoder`` when the ``embeddings``
+    extra is installed. sentence-transformers remains the compat path.
+    Threshold must be fitted on the DEV split of ``linking_pairs`` — never on
+    held-out.
     """
 
-    DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    DEFAULT_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
+    ST_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     def __init__(
         self,
         model: str | None = None,
         threshold: float | None = None,
         encoder=None,
+        backend: str | None = None,
     ) -> None:
-        self.model_name = model or self.DEFAULT_MODEL
         self.threshold = threshold
         if encoder is not None:
+            self.backend = "stub"
+            self.model_name = model or self.DEFAULT_MODEL
             self._ce = encoder
-        else:
+            return
+        wanted = (backend or "auto").strip().lower()
+        if wanted not in ("auto", "fastembed", "sentence-transformers"):
+            raise ValueError(
+                "CrossEncoderVerifier backend must be auto, fastembed, "
+                "or sentence-transformers"
+            )
+        if wanted in ("auto", "fastembed"):
             try:
-                from sentence_transformers import CrossEncoder
-            except ImportError as exc:
-                raise ImportError(
-                    "CrossEncoderVerifier needs sentence-transformers "
-                    "(pip install voltmem[embeddings-torch])"
-                ) from exc
-            self._ce = CrossEncoder(self.model_name)
+                loaded = self._load_fastembed(model)
+            except ImportError:
+                if wanted == "fastembed":
+                    raise
+            else:
+                self.backend = "fastembed"
+                self.model_name, self._ce = loaded
+                return
+        self.backend = "sentence-transformers"
+        self.model_name, self._ce = self._load_sentence_transformers(model)
+
+    def _load_fastembed(self, model: str | None):
+        try:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder  # noqa: F401
+        except ImportError as exc:
+            raise ImportError(
+                "CrossEncoderVerifier needs FastEmbed "
+                "(pip install voltmem[embeddings])"
+            ) from exc
+        model_name = model or self.DEFAULT_MODEL
+        return model_name, _FastEmbedCrossEncoder(model_name)
+
+    def _load_sentence_transformers(self, model: str | None):
+        try:
+            from sentence_transformers import CrossEncoder
+        except ImportError as exc:
+            raise ImportError(
+                "CrossEncoderVerifier needs FastEmbed "
+                "(pip install voltmem[embeddings]) or sentence-transformers "
+                "(pip install voltmem[embeddings-torch])"
+            ) from exc
+        model_name = model or self.ST_MODEL
+        return model_name, CrossEncoder(model_name)
 
     def score(self, new_text: str, stored_text: str) -> float:
         raw = self._ce.predict([(stored_text, new_text)])

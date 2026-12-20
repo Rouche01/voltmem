@@ -10,10 +10,10 @@ todos:
     status: completed
   - id: lock-stack
     content: "Lock runtime, catalog model id, extra layout, and cache path. Keep the current pin fastembed>=0.9.1,<0.11 unless the probe proves TextCrossEncoder needs a bump. Do not add Torch."
-    status: pending
+    status: completed
   - id: verifier-backend
     content: "CrossEncoderVerifier loads FastEmbed TextCrossEncoder by default when fastembed is installed; keep sentence-transformers as compat. Missing FastEmbed/ST raises with the matching extra name."
-    status: pending
+    status: completed
   - id: linking-retest
     content: "Re-run experiments/cross_encoder_eval.py on both runtimes. DEV-fit only. Held-out 56 frozen. Ranking inversion is a stop. Record ST vs FastEmbed vs Ollama LLM."
     status: pending
@@ -95,9 +95,25 @@ Recorded 2026-12-20 on branch `onnx-cross-encoder` with `experiments/cross_encod
 
 `Xenova/ms-marco-MiniLM-L-6-v2` is the Transformers.js / ONNX export of the current ST checkpoint. Scores matched to the printed precision, so a FastEmbed port can keep the existing raw-logit DEV threshold path. A follow-up load scored the career pair at `-6.343` with Torch unimported. Ranking inversion is unchanged: Python/Japanese still outranks career change. CE stays opt-in.
 
+## Locked stack
+
+Locked 2026-12-20 after the score probe. Implementation follows this table.
+
+| Decision | Lock |
+|---|---|
+| Runtime | FastEmbed `TextCrossEncoder` on ONNX Runtime CPU. Import `from fastembed.rerank.cross_encoder import TextCrossEncoder`. |
+| Catalog model id | `Xenova/ms-marco-MiniLM-L-6-v2`. Same checkpoint as ST `cross-encoder/ms-marco-MiniLM-L-6-v2`. Do not use the embedder id `sentence-transformers/all-MiniLM-L6-v2`. |
+| Load order | FastEmbed first when installed. sentence-transformers remains compat when FastEmbed is absent. Injectable stub encoder stays for unit tests. |
+| Scores | Raw logits. Keep the existing DEV-fitted threshold path. No 0–1 mapping. |
+| Pin | Keep `fastembed>=0.9.1,<0.11`. Probe ran on 0.10.0. 0.9.1 already ships `TextCrossEncoder` and this catalog id. 0.10.0 needs Python `>=3.11`; 3.10 keeps 0.9.x under the current pin. No bump. |
+| Extra | `embeddings` already installs FastEmbed. No new extra. `embeddings-torch` stays for ST compat. |
+| Cache | Same FastEmbed cache as the embedder: `FASTEMBED_CACHE_PATH`, else `$TMPDIR/fastembed_cache`. Sidecar image keeps `/opt/fastembed_cache`. |
+| Image | `:latest` still bakes only the MiniLM embedder. First opt-in CE load may download `Xenova/ms-marco-MiniLM-L-6-v2` into that cache. Do not add Torch. |
+| Default verifier | Unchanged: auto stays `LLMLinkVerifier`. CE stays opt-in. |
+
 ## Current facts
 
-Recorded 2026-12-19 on branch `onnx-default-embeddings`. These are starting notes, not locked decisions.
+Recorded 2026-12-19 on branch `onnx-default-embeddings`. These are starting notes; the locked stack above supersedes them.
 
 | Fact | Note |
 |---|---|
@@ -152,16 +168,16 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 ## Success criteria
 
 - [x] FastEmbed `TextCrossEncoder` scores pairs with Torch absent — career pair scored `-6.343` with `torch` and `sentence_transformers` unimported  
-- [ ] sentence-transformers CE still works when `embeddings-torch` is installed  
+- [x] sentence-transformers CE still works when `embeddings-torch` is installed  
 - [ ] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
 - [ ] Ranking inversion, if still present, is reported and CE stays opt-in  
 - [ ] Auto verifier remains `LLMLinkVerifier`  
 - [ ] `:latest` still has no Torch and does not load the CE model  
 - [ ] HTTP embeddings plan remains separate  
 
-## Decisions to lock in implementation
+## Decisions locked
 
-- Catalog model id (`Xenova/ms-marco-MiniLM-L-6-v2` vs another supported reranker).  
-- Whether FastEmbed is required or ST remains first when both are installed. Prefer FastEmbed first, matching the embedder auto-detect.  
-- Score calibration: keep raw scores + DEV-fitted threshold, or map to a documented scale. Do not invent a 0–1 mapping without the probe.  
-- Whether `fastembed<0.11` is enough for `TextCrossEncoder` on Python 3.10–3.12.  
+- Catalog model id: `Xenova/ms-marco-MiniLM-L-6-v2`.
+- FastEmbed first when both runtimes are installed; ST remains compat.
+- Raw logits + DEV-fitted threshold. No 0–1 mapping.
+- Keep `fastembed>=0.9.1,<0.11`. No pin bump.  
