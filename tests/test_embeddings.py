@@ -238,8 +238,28 @@ def test_auto_verifier_stays_on_ollama_llm():
     with create_memory(
         ":memory:", embeddings=True, embed_backend="hashing"
     ) as mem:
-        assert isinstance(mem.layer._link_verifier, LLMLinkVerifier)
-        assert not isinstance(mem.layer._link_verifier, CrossEncoderVerifier)
+        judge = mem.layer._link_verifier
+        assert isinstance(judge, LLMLinkVerifier)
+        assert not isinstance(judge, CrossEncoderVerifier)
+        assert judge.model == "qwen2.5-coder:14b"
+        assert judge.url.endswith("/api/generate")
+        assert mem.layer.verify_on_write is False
+    with create_memory(
+        ":memory:",
+        embeddings=True,
+        embed_backend="hashing",
+        ollama_url="http://ollama.example:11434",
+        llm_model="custom-verify-model",
+    ) as mem:
+        judge = mem.layer._link_verifier
+        assert isinstance(judge, LLMLinkVerifier)
+        assert judge.model == "custom-verify-model"
+        assert judge.url == "http://ollama.example:11434/api/generate"
+    sidecar_src = (
+        (ROOT / "sidecar" / "memory_pool.py").read_text()
+        + (ROOT / "sidecar" / "app.py").read_text()
+    )
+    assert "CrossEncoderVerifier" not in sidecar_src
 
 
 def test_cross_encoder_asks_for_embeddings_extra():
@@ -539,6 +559,12 @@ def test_sidecar_pool_honors_embed_env():
                 sim = pool._root.layer._similarity_fn
                 assert sim.backend == "hashing"
                 assert sim.ollama_url == "http://ollama.example:11434"
+                judge = pool._root.layer._link_verifier
+                assert isinstance(judge, LLMLinkVerifier)
+                assert not isinstance(judge, CrossEncoderVerifier)
+                assert judge.model == "qwen2.5-coder:14b"
+                assert judge.url == "http://ollama.example:11434/api/generate"
+                assert pool._root.layer.verify_on_write is False
             finally:
                 pool.close()
 

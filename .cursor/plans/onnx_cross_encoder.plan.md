@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: keep-default-verifier
     content: "Auto link_verifier stays LLMLinkVerifier / Ollama at sleeptime. Cross-encoder stays opt-in even if ONNX scores match PyTorch."
-    status: pending
+    status: completed
   - id: keep-torch-out
     content: "Do not bake the cross-encoder into :latest. Do not reintroduce Torch. embeddings extra may expose TextCrossEncoder; sidecar default must not download or load the CE model."
     status: pending
@@ -36,6 +36,8 @@ Parked follow-up. Open with the `voltmem` workspace active.
 **Do not start until** [`.cursor/plans/onnx_default_embeddings.plan.md`](./onnx_default_embeddings.plan.md) has landed (`docs-tags`, `tests-ci`).
 
 **More urgent sibling:** [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md). HTTP embeddings is the next product plan after ONNX default embeddings. This cross-encoder plan is runtime unification for an optional checker.
+
+**Parked follow-up:** [`.cursor/plans/generic_http_link_verifier.plan.md`](./generic_http_link_verifier.plan.md). Document the no-Ollama contract, then add an opt-in HTTP generate verifier. Do not mix into this cross-encoder plan. Start that plan only after `keep-torch-out` and `docs-tests` land.
 
 ## Problem
 
@@ -106,6 +108,12 @@ Recorded 2026-12-20. `experiments/cross_encoder_eval.py --backend fastembed` and
 | Ollama `qwen2.5-coder:14b` | — | — | — | — | 21/28 | 0/28 | 49/56 |
 
 Both CE runtimes fail the promotion bar: ranking inverted, 17/28 < 21/28, 3 merges > 2. Stop. Do not retune. CE stays opt-in. Default verifier stays the LLM.
+
+## Default verifier lock
+
+Recorded 2026-12-20. `resolve_link_verifier("auto")` still returns `LLMLinkVerifier` (`qwen2.5-coder:14b`, `/api/generate`). Live writes stay sleeptime (`verify_on_write=False`). Sidecar `MemoryPool` inherits that auto path and does not import `CrossEncoderVerifier`. Callers still opt in by passing a fitted `CrossEncoderVerifier`.
+
+While locking the sidecar path, `create_memory(ollama_url=..., llm_model=...)` was not forwarding those values to `MemoryLayer`, so the auto verifier stayed on `http://localhost:11434` even when `VOLTMEM_OLLAMA_URL` was set. That wiring is now forwarded. The embedder already honored the same URL.
 
 ## Locked stack
 
@@ -183,7 +191,7 @@ Optional later: a sidecar env to select the verifier. Out of scope unless the re
 - [x] sentence-transformers CE still works when `embeddings-torch` is installed  
 - [x] Linking retest recorded: ST CE, FastEmbed CE, Ollama LLM  
 - [x] Ranking inversion, if still present, is reported and CE stays opt-in  
-- [ ] Auto verifier remains `LLMLinkVerifier`  
+- [x] Auto verifier remains `LLMLinkVerifier`  
 - [ ] `:latest` still has no Torch and does not load the CE model  
 - [ ] HTTP embeddings plan remains separate  
 
