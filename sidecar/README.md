@@ -97,6 +97,20 @@ python -m sidecar
 
 The MiniLM in `:latest` is the embedder `sentence-transformers/all-MiniLM-L6-v2`. The optional Python pair checker is a different model, FastEmbed `Xenova/ms-marco-MiniLM-L-6-v2`. The image does not bake that cross-encoder. Auto-linking stays the Ollama LLM. There is no sidecar env to enable the cross-encoder.
 
+### Without Ollama
+
+`:latest` starts, embeds, searches, and writes without an Ollama daemon. FastEmbed MiniLM is already in the image. `:slim` is hashing and also starts without Ollama.
+
+Live `POST .../memories` stays on the heuristic path. Grey frames insert as twins until sleeptime `reconcile_twins`. Default `VOLTMEM_VERIFY_ON_WRITE` is `0`.
+
+On `:latest`, auto-linking attaches the native Ollama LLM (`qwen2.5-coder:14b`) and posts to `{VOLTMEM_OLLAMA_URL}/api/generate`. Sidecar auto-linking is Ollama-only. There is no sidecar env var for another generate host. HTTP embeddings change only the embedder. Python callers can pass `create_memory(..., link_verifier=...)`; the sidecar cannot inject that from HTTP or env.
+
+If that daemon is unreachable, timed out, or returns unreadable JSON, the verifier keeps both rows. Twins stay. Nothing is cosine-merged.
+
+Inside Docker, `VOLTMEM_OLLAMA_URL` defaults to `http://localhost:11434`, which is the container itself. Point it at a URL the container can reach, such as a host gateway or a sibling Ollama service. On Docker Desktop that is often `http://host.docker.internal:11434`.
+
+On `:slim`, auto does not attach a verifier. The sidecar `reconcile_twins` task still falls back to the local 14B LLM at `http://localhost:11434`. Without a reachable daemon, that path also keeps both.
+
 Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
 
 Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
@@ -135,7 +149,7 @@ whole daemon with `VOLTMEM_MAINTENANCE=0`. Disable only consolidate with
 `VOLTMEM_CONSOLIDATE=0`, or only twin reconciliation with
 `VOLTMEM_RECONCILE_TWINS=0`.
 
-Grey writes insert as twins until `reconcile_twins` runs (local 14B). Set
+Grey writes insert as twins until `reconcile_twins` runs (local 14B). An unreachable verifier keeps both rows. Set
 `VOLTMEM_VERIFY_ON_WRITE=1` to ask on the live `add()` path instead.
 
 **Manual trigger:** `POST .../maintenance/trigger` body: `{ "task"?: string, "dry_run"?: bool }`.

@@ -4,10 +4,10 @@ overview: "Parked follow-up after the ONNX cross-encoder plan. Document the curr
 todos:
   - id: after-ce
     content: "Start only after onnx_cross_encoder remaining items land (keep-torch-out, docs-tests). Do not mix this with the cross-encoder packaging work."
-    status: pending
+    status: completed
   - id: docs-current-contract
     content: "Document today's contract first: :latest embeds, searches, and writes without Ollama; twins stay; Python can inject a verifier; sidecar auto-linking is Ollama-only; VOLTMEM_OLLAMA_URL must be reachable from the container."
-    status: pending
+    status: completed
   - id: lock-http-shape
     content: "Lock backend name http, env names, chat-completions wire shape, auth, and failure=keep-both. Do not name the backend after a vendor. Do not reuse VOLTMEM_EMBED_* for generate."
     status: pending
@@ -36,7 +36,7 @@ isProject: true
 
 Parked follow-up. Open with the `voltmem` workspace active.
 
-**Do not start until** [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) has landed (`keep-torch-out`, `docs-tests`).
+**Prerequisite landed:** [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) (`keep-torch-out`, `docs-tests`) is on `main` as `0.8.0`. This work is on branch `generic-http-link-verifier`.
 
 **Siblings:** [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md) already shipped opt-in HTTP embeddings. This plan is the generate/verifier counterpart. Do not reuse the embeddings env vars or mix the two hosts.
 
@@ -86,7 +86,7 @@ Same product job as today: embeddings recall, a second stage decides same-fact. 
 
 ## Current facts
 
-Recorded 2026-12-20 on branch `onnx-cross-encoder`. Recheck if this plan starts later.
+Rechecked 2026-12-21 on branch `generic-http-link-verifier` from `main` at `427dbf5` (`0.8.0`).
 
 | Fact | Note |
 |---|---|
@@ -161,16 +161,16 @@ The CE promotion bar is unrelated. This plan does not reopen cross-encoder defau
 ## Sequencing
 
 ```text
-ONNX cross-encoder packaging     ← onnx_cross_encoder.plan.md (in progress)
+ONNX cross-encoder packaging     ← onnx_cross_encoder.plan.md (landed, 0.8.0)
 Document current no-Ollama case  ← this plan, first implementation item
 Opt-in HTTP generate verifier    ← this plan
 ```
 
-Finish the remaining cross-encoder items first. Do not combine CE image/docs work and HTTP generate in one PR.
+Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `lock-http-shape`.
 
 ## Success criteria
 
-- [ ] Current no-Ollama contract is documented in sidecar docs
+- [x] Current no-Ollama contract is documented in sidecar docs
 - [ ] Default auto verifier remains native Ollama `LLMLinkVerifier`
 - [ ] Explicit `http` verifier talks `/v1/chat/completions` and parses the shipped JSON verdict
 - [ ] Native `ollama` verifier path still works
