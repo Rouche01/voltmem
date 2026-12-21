@@ -118,9 +118,10 @@ jobs:
           pool = MemoryPool(tempfile.mktemp(suffix='.db'), embeddings=True)
           try:
               assert pool._root.layer._similarity_fn.backend == 'fastembed'
-              from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier
+              from voltmem.verify import CrossEncoderVerifier, HttpLLMLinkVerifier, LLMLinkVerifier
               assert isinstance(pool._root.layer._link_verifier, LLMLinkVerifier)
               assert not isinstance(pool._root.layer._link_verifier, CrossEncoderVerifier)
+              assert not isinstance(pool._root.layer._link_verifier, HttpLLMLinkVerifier)
           finally:
               pool.close()
           from voltmem.embeddings import EmbeddingSimilarity

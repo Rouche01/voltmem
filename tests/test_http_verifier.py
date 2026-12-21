@@ -15,7 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from voltmem import create_memory  # noqa: E402
-from voltmem.maintenance import MaintenanceContext, reconcile_twins_default  # noqa: E402
+from voltmem.maintenance import (  # noqa: E402
+    MaintenanceContext,
+    reconcile_twins,
+    reconcile_twins_default,
+)
 from voltmem.memory import MemoryLayer  # noqa: E402
 from voltmem.verify import (  # noqa: E402
     CrossEncoderVerifier,
@@ -396,6 +400,131 @@ def test_sidecar_http_verify_fail_loud_at_startup():
             raise AssertionError("unreachable http verifier should fail sidecar startup")
 
 
+def _always_related(_a, _b):
+    return 1.0
+
+
+def _sidecar_client():
+    from fastapi.testclient import TestClient
+    from sidecar.app import create_app
+
+    return TestClient(create_app())
+
+
+def test_sidecar_http_verify_env_add():
+    """VOLTMEM_VERIFY_BACKEND=http wires the FastAPI sidecar to /v1/chat/completions."""
+    with _http_server() as base:
+        with _env(
+            VOLTMEM_EMBEDDINGS="0",
+            VOLTMEM_MAINTENANCE="0",
+            VOLTMEM_DB_PATH=":memory:",
+            VOLTMEM_PROFILE="default",
+            VOLTMEM_VERIFY_BACKEND="http",
+            VOLTMEM_VERIFY_BASE_URL=base,
+            VOLTMEM_VERIFY_MODEL="chat-model",
+            VOLTMEM_VERIFY_API_KEY="sidecar-token",
+            VOLTMEM_API_KEY=None,
+        ):
+            with _sidecar_client() as client:
+                health = client.get("/health")
+                assert health.status_code == 200, health.text
+                add = client.post(
+                    "/v1/tenants/alice/memories",
+                    json={"data": "I prefer darker colors and minimal fits"},
+                )
+                assert add.status_code == 200, add.text
+                judge = client.app.state.pool._root.layer._link_verifier
+                assert isinstance(judge, HttpLLMLinkVerifier)
+                assert judge.model == "chat-model"
+                assert judge.base_url == base
+                assert judge.api_key == "sidecar-token"
+                assert client.app.state.pool._root.layer.verify_on_write is False
+                assert _HttpChatHandler.last_path == "/v1/chat/completions"
+                assert _HttpChatHandler.last_authorization == "Bearer sidecar-token"
+                ui = client.get("/ui")
+                assert ui.status_code == 200
+                assert "sidecar-token" not in ui.text
+                assert "VOLTMEM_VERIFY_API_KEY" not in ui.text
+
+
+def test_sidecar_app_http_verify_fail_loud_at_startup():
+    with _env(
+        VOLTMEM_EMBEDDINGS="0",
+        VOLTMEM_MAINTENANCE="0",
+        VOLTMEM_DB_PATH=":memory:",
+        VOLTMEM_PROFILE="default",
+        VOLTMEM_VERIFY_BACKEND="http",
+        VOLTMEM_VERIFY_BASE_URL="http://127.0.0.1:9",
+        VOLTMEM_VERIFY_MODEL="chat-model",
+        VOLTMEM_API_KEY=None,
+    ):
+        try:
+            with _sidecar_client():
+                pass
+        except RuntimeError as exc:
+            assert "http" in str(exc)
+            return
+        raise AssertionError(
+            "sidecar should fail at startup when the http verifier is unreachable"
+        )
+
+
+def test_reconcile_twins_http_update_merges_career_change():
+    import time
+
+    with _http_server(verdict="UPDATE") as base:
+        judge = HttpLLMLinkVerifier(model="chat-model", base_url=base)
+        mem = MemoryLayer(":memory:")
+        t0 = time.time()
+        mem.write(
+            "User works as a data analyst",
+            domain="professional_context",
+            at_time=t0,
+        )
+        mem.write(
+            "User changed careers and now works as a nurse",
+            domain="professional_context",
+            at_time=t0 + 10,
+        )
+        out = reconcile_twins(
+            MaintenanceContext(mem),
+            verifier=judge,
+            similarity_fn=_always_related,
+        )
+        retired = [a for a in out if "old_id" in a]
+        assert len(retired) == 1, out
+        jobs = mem._active(domain="professional_context")
+        assert len(jobs) == 1
+        assert "nurse" in jobs[0].content
+
+
+def test_reconcile_twins_http_failure_keeps_both():
+    import time
+
+    with _http_server() as base:
+        judge = HttpLLMLinkVerifier(model="chat-model", base_url=base)
+    mem = MemoryLayer(":memory:")
+    t0 = time.time()
+    mem.write(
+        "User works as a data analyst",
+        domain="professional_context",
+        at_time=t0,
+    )
+    mem.write(
+        "User changed careers and now works as a nurse",
+        domain="professional_context",
+        at_time=t0 + 10,
+    )
+    out = reconcile_twins(
+        MaintenanceContext(mem),
+        verifier=judge,
+        similarity_fn=_always_related,
+    )
+    assert out == []
+    assert len(mem._active()) == 2
+    assert judge.failures >= 1
+
+
 def test_slim_http_verify_attaches_without_embedder():
     with _http_server() as base:
         with create_memory(
@@ -457,6 +586,10 @@ if __name__ == "__main__":
         test_http_verify_requires_model_and_base_url,
         test_sidecar_pool_honors_http_verify_env,
         test_sidecar_http_verify_fail_loud_at_startup,
+        test_sidecar_http_verify_env_add,
+        test_sidecar_app_http_verify_fail_loud_at_startup,
+        test_reconcile_twins_http_update_merges_career_change,
+        test_reconcile_twins_http_failure_keeps_both,
         test_slim_http_verify_attaches_without_embedder,
         test_reconcile_twins_default_honors_ollama_url,
         test_images_do_not_pack_a_chat_model,
