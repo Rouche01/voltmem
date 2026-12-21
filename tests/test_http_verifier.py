@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from voltmem import create_memory  # noqa: E402
+from voltmem.maintenance import MaintenanceContext, reconcile_twins_default  # noqa: E402
+from voltmem.memory import MemoryLayer  # noqa: E402
 from voltmem.verify import (  # noqa: E402
     CrossEncoderVerifier,
     HttpLLMLinkVerifier,
@@ -20,6 +24,24 @@ from voltmem.verify import (  # noqa: E402
     _http_chat_url,
     resolve_link_verifier,
 )
+
+
+@contextmanager
+def _env(**values: str | None):
+    previous = {key: os.environ.get(key) for key in values}
+    try:
+        for key, value in values.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        yield
+    finally:
+        for key, old in previous.items():
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
 
 
 class _HttpChatHandler(BaseHTTPRequestHandler):
@@ -233,6 +255,189 @@ def test_http_verifier_is_opt_in_on_create_memory():
                 auto.close()
 
 
+def test_create_memory_http_verify_env_attaches_http_verifier():
+    with _http_server() as base:
+        with _env(
+            VOLTMEM_VERIFY_BACKEND="http",
+            VOLTMEM_VERIFY_BASE_URL=base,
+            VOLTMEM_VERIFY_MODEL="chat-model",
+            VOLTMEM_VERIFY_API_KEY="secret",
+            VOLTMEM_EMBED_BACKEND="hashing",
+        ):
+            with create_memory(":memory:", embeddings=True) as mem:
+                judge = mem.layer._link_verifier
+                assert isinstance(judge, HttpLLMLinkVerifier)
+                assert judge.model == "chat-model"
+                assert judge.base_url == base
+                assert judge.api_key == "secret"
+                assert mem.layer.verify_on_write is False
+
+
+def test_create_memory_explicit_http_verify_beats_env():
+    with _http_server() as env_base, _http_server() as arg_base:
+        with _env(
+            VOLTMEM_VERIFY_BACKEND="http",
+            VOLTMEM_VERIFY_BASE_URL=env_base,
+            VOLTMEM_VERIFY_MODEL="env-model",
+        ):
+            with create_memory(
+                ":memory:",
+                embeddings=True,
+                embed_backend="hashing",
+                verify_backend="http",
+                verify_base_url=arg_base,
+                verify_model="arg-model",
+            ) as mem:
+                judge = mem.layer._link_verifier
+                assert isinstance(judge, HttpLLMLinkVerifier)
+                assert judge.model == "arg-model"
+                assert judge.base_url == arg_base
+
+
+def test_verify_http_is_not_selected_by_embed_env_or_missing_ollama():
+    with _env(
+        VOLTMEM_VERIFY_BACKEND=None,
+        VOLTMEM_VERIFY_BASE_URL="http://127.0.0.1:9",
+        VOLTMEM_VERIFY_MODEL="chat-model",
+        VOLTMEM_EMBED_BASE_URL="http://127.0.0.1:9",
+        VOLTMEM_EMBED_MODEL="text-embedding-3-small",
+    ):
+        with create_memory(
+            ":memory:",
+            embeddings=True,
+            embed_backend="hashing",
+            ollama_url="http://127.0.0.1:9",
+        ) as mem:
+            judge = mem.layer._link_verifier
+            assert isinstance(judge, LLMLinkVerifier)
+            assert not isinstance(judge, HttpLLMLinkVerifier)
+
+
+def test_unknown_verify_backend_raises():
+    try:
+        create_memory(
+            ":memory:",
+            embeddings=True,
+            embed_backend="hashing",
+            verify_backend="openai",
+        )
+    except ValueError as exc:
+        assert "http" in str(exc)
+        return
+    raise AssertionError("vendor verify backend names should raise")
+
+
+def test_http_verify_requires_model_and_base_url():
+    try:
+        create_memory(
+            ":memory:",
+            embeddings=True,
+            embed_backend="hashing",
+            verify_backend="http",
+            verify_model="chat-model",
+        )
+    except ValueError as exc:
+        assert "base_url" in str(exc)
+    else:
+        raise AssertionError("http verify should require base_url")
+    try:
+        create_memory(
+            ":memory:",
+            embeddings=True,
+            embed_backend="hashing",
+            verify_backend="http",
+            verify_base_url="http://127.0.0.1:9",
+        )
+    except ValueError as exc:
+        assert "model" in str(exc)
+        return
+    raise AssertionError("http verify should require model")
+
+
+def test_sidecar_pool_honors_http_verify_env():
+    from sidecar.memory_pool import MemoryPool
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = str(Path(tmp) / "verify.db")
+        with _http_server() as base:
+            with _env(
+                VOLTMEM_EMBED_BACKEND="hashing",
+                VOLTMEM_VERIFY_BACKEND="http",
+                VOLTMEM_VERIFY_BASE_URL=base,
+                VOLTMEM_VERIFY_MODEL="chat-model",
+                VOLTMEM_VERIFY_API_KEY=None,
+            ):
+                pool = MemoryPool(db, embeddings=True)
+                try:
+                    judge = pool._root.layer._link_verifier
+                    assert isinstance(judge, HttpLLMLinkVerifier)
+                    assert judge.url == f"{base}/v1/chat/completions"
+                    assert pool._root.layer.verify_on_write is False
+                finally:
+                    pool.close()
+
+
+def test_sidecar_http_verify_fail_loud_at_startup():
+    from sidecar.memory_pool import MemoryPool
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = str(Path(tmp) / "verify-down.db")
+        with _env(
+            VOLTMEM_EMBED_BACKEND="hashing",
+            VOLTMEM_VERIFY_BACKEND="http",
+            VOLTMEM_VERIFY_BASE_URL="http://127.0.0.1:9",
+            VOLTMEM_VERIFY_MODEL="chat-model",
+        ):
+            try:
+                MemoryPool(db, embeddings=True)
+            except RuntimeError as exc:
+                assert "http" in str(exc)
+                return
+            raise AssertionError("unreachable http verifier should fail sidecar startup")
+
+
+def test_slim_http_verify_attaches_without_embedder():
+    with _http_server() as base:
+        with create_memory(
+            ":memory:",
+            embeddings=False,
+            verify_backend="http",
+            verify_base_url=base,
+            verify_model="chat-model",
+        ) as mem:
+            assert isinstance(mem.layer._link_verifier, HttpLLMLinkVerifier)
+            assert mem.layer.verify_on_write is False
+
+
+def test_reconcile_twins_default_honors_ollama_url():
+    import voltmem.maintenance as maint
+
+    seen = {}
+    original = maint.reconcile_twins
+
+    def _capture(ctx, verifier=None, **kwargs):
+        seen["judge_url"] = getattr(verifier, "url", None)
+        return []
+
+    with _env(VOLTMEM_OLLAMA_URL="http://ollama.example:11434"):
+        with MemoryLayer(":memory:") as layer:
+            assert layer._link_verifier is None
+            ctx = MaintenanceContext(layer)
+            maint.reconcile_twins = _capture
+            try:
+                reconcile_twins_default(ctx)
+            finally:
+                maint.reconcile_twins = original
+    assert seen["judge_url"] == "http://ollama.example:11434/api/generate"
+
+
+def test_images_do_not_pack_a_chat_model():
+    docker = (ROOT / "Dockerfile").read_text()
+    assert "qwen" not in docker.lower()
+    assert "chat/completions" not in docker
+    assert "VOLTMEM_VERIFY_BACKEND" not in docker
+
+
 if __name__ == "__main__":
     tests = [
         test_http_chat_url_join,
@@ -245,6 +450,16 @@ if __name__ == "__main__":
         test_http_verify_failure_keeps_both_after_start,
         test_auto_verifier_stays_native_ollama,
         test_http_verifier_is_opt_in_on_create_memory,
+        test_create_memory_http_verify_env_attaches_http_verifier,
+        test_create_memory_explicit_http_verify_beats_env,
+        test_verify_http_is_not_selected_by_embed_env_or_missing_ollama,
+        test_unknown_verify_backend_raises,
+        test_http_verify_requires_model_and_base_url,
+        test_sidecar_pool_honors_http_verify_env,
+        test_sidecar_http_verify_fail_loud_at_startup,
+        test_slim_http_verify_attaches_without_embedder,
+        test_reconcile_twins_default_honors_ollama_url,
+        test_images_do_not_pack_a_chat_model,
     ]
     for fn in tests:
         fn()

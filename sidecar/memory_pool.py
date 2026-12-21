@@ -46,6 +46,10 @@ class MemoryPool:
             embed_model=os.environ.get("VOLTMEM_EMBED_MODEL"),
             embed_base_url=os.environ.get("VOLTMEM_EMBED_BASE_URL"),
             embed_api_key=os.environ.get("VOLTMEM_EMBED_API_KEY"),
+            verify_backend=os.environ.get("VOLTMEM_VERIFY_BACKEND"),
+            verify_model=os.environ.get("VOLTMEM_VERIFY_MODEL"),
+            verify_base_url=os.environ.get("VOLTMEM_VERIFY_BASE_URL"),
+            verify_api_key=os.environ.get("VOLTMEM_VERIFY_API_KEY"),
         )
         # Same classifier the layer uses — keeps message-list extract aligned.
         layer_clf = self._root.layer._extractor

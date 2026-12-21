@@ -92,15 +92,15 @@ Hashing is enough when the query shares tokens with the stored text. The score f
 
 Live `POST .../memories` stays on the heuristic path. Grey frames insert as twins. Default `VOLTMEM_VERIFY_ON_WRITE` is `0`, so writes do not call a verifier.
 
-Twin cleanup is sleeptime `reconcile_twins`. On `:latest`, auto-linking attaches the native Ollama LLM (`qwen2.5-coder:14b`) and posts to `{VOLTMEM_OLLAMA_URL}/api/generate`. Sidecar auto-linking is Ollama-only. There is no sidecar env var for another generate host. HTTP embeddings change only the embedder. The optional Python cross-encoder stays opt-in and is not loaded by the sidecar.
+Twin cleanup is sleeptime `reconcile_twins`. On `:latest`, auto-linking attaches the native Ollama LLM (`qwen2.5-coder:14b`) and posts to `{VOLTMEM_OLLAMA_URL}/api/generate`. Auto never selects HTTP. Set `VOLTMEM_VERIFY_BACKEND=http`, `VOLTMEM_VERIFY_BASE_URL`, and `VOLTMEM_VERIFY_MODEL` to point twin cleanup at a chat host. HTTP embeddings change only the embedder. The optional Python cross-encoder stays opt-in and is not loaded by the sidecar.
 
 If that daemon is unreachable, timed out, or returns unreadable JSON, the verifier keeps both rows. Twins stay. Nothing is cosine-merged. A duplicate is recoverable; a false merge is not.
 
-Python callers can pass `create_memory(..., link_verifier=...)`. The sidecar cannot inject that from HTTP or env.
+Python callers can pass `create_memory(..., link_verifier=...)` or `verify_backend="http"`. The sidecar reads the matching `VOLTMEM_VERIFY_*` env vars.
 
 Inside Docker, `VOLTMEM_OLLAMA_URL` defaults to `http://localhost:11434`, which is the container itself. Point it at a URL the container can reach, such as a host gateway or a sibling Ollama service. On Docker Desktop that is often `http://host.docker.internal:11434`. The image does not pack Ollama.
 
-On `:slim`, the layer has no embedder, so auto does not attach a verifier. The sidecar `reconcile_twins` task still falls back to the local 14B LLM at `http://localhost:11434`. Without a reachable daemon, that path also keeps both.
+On `:slim`, the layer has no embedder, so auto does not attach a verifier. The sidecar `reconcile_twins` task still falls back to the local 14B LLM at `VOLTMEM_OLLAMA_URL`. Without a reachable daemon, that path also keeps both. Explicit `http` still attaches the chat verifier on slim.
 
 ```bash
 # Hashing scorer
@@ -168,6 +168,7 @@ export VOLTMEM_EMBEDDINGS=1
 # optional: VOLTMEM_EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2
 # optional: VOLTMEM_OLLAMA_URL=http://localhost:11434
 # optional http backend: VOLTMEM_EMBED_BASE_URL=http://tei:80 VOLTMEM_EMBED_API_KEY=
+# optional http verifier: VOLTMEM_VERIFY_BACKEND=http VOLTMEM_VERIFY_BASE_URL=... VOLTMEM_VERIFY_MODEL=...
 python -m sidecar
 # listens on 0.0.0.0:8080 by default
 ```
@@ -222,7 +223,7 @@ A remote model with a different dimension needs a re-embed or a new `VOLTMEM_DB_
 1. **Persist `/data`** — map a volume so SQLite survives restarts (`VOLTMEM_DB_PATH=/data/voltmem.db` in the image).
 2. **Set `VOLTMEM_API_KEY`** — required in production; `/health` stays open, all `/v1/*` routes require `X-API-Key`.
 3. **TLS + public URL** — put the container behind Fly.io, Railway, Render, Cloud Run, or your reverse proxy; Workers cannot call `localhost` in production.
-4. **Embeddings** — `:latest` installs FastEmbed / ONNX MiniLM (`VOLTMEM_EMBEDDINGS=1`). First start can take a minute while models load. Default vectors are MiniLM 384-d. `:slim` is hashing. The process starts, embeds, searches, and writes without Ollama. Twin cleanup still needs a reachable verifier: set `VOLTMEM_OLLAMA_URL` to a URL the container can reach. Re-embed or start a new DB if you change model or dimension.
+4. **Embeddings** — `:latest` installs FastEmbed / ONNX MiniLM (`VOLTMEM_EMBEDDINGS=1`). First start can take a minute while models load. Default vectors are MiniLM 384-d. `:slim` is hashing. The process starts, embeds, searches, and writes without Ollama. Twin cleanup still needs a reachable verifier: set `VOLTMEM_OLLAMA_URL`, or opt in with `VOLTMEM_VERIFY_BACKEND=http`. Re-embed or start a new DB if you change model or dimension.
 5. **Multi-tenant** — pass a stable tenant id per person or app bucket (`alice`, `app-local`); one sidecar / one DB can serve many tenants. The HTTP segment is `{tenant_id}` on `/v1/tenants/…` (`/v1/users/…` is the deprecated alias).
 
 ### Example: Fly.io
@@ -265,7 +266,7 @@ Cloudflare Worker secrets: `VOLTMEM_URL`, `VOLTMEM_API_KEY` — never expose the
 
 ## Memory browser
 
-Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `app-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Do not paste `VOLTMEM_EMBED_API_KEY` into `/ui`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
+Operators can open `http://127.0.0.1:8080/ui` on a running sidecar and paste `VOLTMEM_API_KEY` plus a tenant id such as `app-local`. The page lists active memories and draws replacement and shared-event edges from `GET /v1/tenants/{tenant_id}/graph`. **Clear tenant** wipes that tenant’s memories via `DELETE .../memories` after a typed confirm; **Clear domain** (with a domain filter set) clears one kind via `?domain=`. `/ui` itself is unauthenticated; memory calls still send `X-API-Key`. Do not paste `VOLTMEM_EMBED_API_KEY` or `VOLTMEM_VERIFY_API_KEY` into `/ui`. Bind with `HOST=127.0.0.1` when the UI should stay on the machine. Details: [sidecar/README.md](../sidecar/README.md#memory-browser).
 
 ---
 
