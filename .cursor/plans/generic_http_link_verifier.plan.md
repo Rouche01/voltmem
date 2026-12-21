@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: keep-ollama-default
     content: "Auto link_verifier stays native Ollama LLMLinkVerifier. HTTP is never selected by auto. Cross-encoder stays opt-in. Failure still keep-both."
-    status: pending
+    status: completed
   - id: sidecar-env
     content: "Plumb explicit verify backend/model/base URL/API key into create_memory and sidecar MemoryPool. Forward VOLTMEM_OLLAMA_URL into reconcile_twins_default fallback. Do not pack a chat model into either image."
     status: pending
@@ -173,19 +173,19 @@ Document current no-Ollama case  ← this plan, first implementation item
 Opt-in HTTP generate verifier    ← this plan
 ```
 
-Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `keep-ollama-default`.
+Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `sidecar-env`.
 
 ## Success criteria
 
 - [x] Current no-Ollama contract is documented in sidecar docs
-- [ ] Default auto verifier remains native Ollama `LLMLinkVerifier`
+- [x] Default auto verifier remains native Ollama `LLMLinkVerifier`
 - [x] Explicit `http` verifier talks `/v1/chat/completions` and parses the shipped JSON verdict
 - [x] Native `ollama` verifier path still works
-- [ ] HTTP is never selected by auto, including when Ollama is missing
+- [x] HTTP is never selected by auto, including when Ollama is missing
 - [ ] Misconfigured HTTP verifier fails keep-both, not false-merge
 - [ ] Sidecar env can point generate at a mock or documented proxy without using embed env vars
 - [ ] A recommended substitute, if any, has a recorded held-out 56 score
-- [ ] Cross-encoder stays opt-in; `:latest` still does not load it
+- [x] Cross-encoder stays opt-in; `:latest` still does not load it
 - [ ] No Torch reintroduced; no chat model packed into either image
 
 ## Locked HTTP shape

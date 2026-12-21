@@ -17,7 +17,11 @@ sys.path.insert(0, str(ROOT))
 
 from voltmem import create_memory  # noqa: E402
 from voltmem.embeddings import EmbeddingSimilarity  # noqa: E402
-from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier  # noqa: E402
+from voltmem.verify import (  # noqa: E402
+    CrossEncoderVerifier,
+    HttpLLMLinkVerifier,
+    LLMLinkVerifier,
+)
 
 
 @contextmanager
@@ -253,9 +257,10 @@ import tempfile
 pool = MemoryPool(tempfile.mktemp(suffix=".db"), embeddings=True)
 try:
     assert "fastembed.rerank.cross_encoder" not in sys.modules
-    from voltmem.verify import CrossEncoderVerifier, LLMLinkVerifier
+    from voltmem.verify import CrossEncoderVerifier, HttpLLMLinkVerifier, LLMLinkVerifier
     assert isinstance(pool._root.layer._link_verifier, LLMLinkVerifier)
     assert not isinstance(pool._root.layer._link_verifier, CrossEncoderVerifier)
+    assert not isinstance(pool._root.layer._link_verifier, HttpLLMLinkVerifier)
     assert "fastembed.rerank.cross_encoder" not in sys.modules
 finally:
     pool.close()
@@ -270,9 +275,20 @@ def test_auto_verifier_stays_on_ollama_llm():
         judge = mem.layer._link_verifier
         assert isinstance(judge, LLMLinkVerifier)
         assert not isinstance(judge, CrossEncoderVerifier)
+        assert not isinstance(judge, HttpLLMLinkVerifier)
         assert judge.model == "qwen2.5-coder:14b"
         assert judge.url.endswith("/api/generate")
         assert mem.layer.verify_on_write is False
+    with create_memory(
+        ":memory:",
+        embeddings=True,
+        embed_backend="hashing",
+        ollama_url="http://127.0.0.1:9",
+    ) as mem:
+        judge = mem.layer._link_verifier
+        assert isinstance(judge, LLMLinkVerifier)
+        assert not isinstance(judge, HttpLLMLinkVerifier)
+        assert judge.url == "http://127.0.0.1:9/api/generate"
     with create_memory(
         ":memory:",
         embeddings=True,
@@ -606,6 +622,7 @@ def test_sidecar_pool_honors_embed_env():
                 judge = pool._root.layer._link_verifier
                 assert isinstance(judge, LLMLinkVerifier)
                 assert not isinstance(judge, CrossEncoderVerifier)
+                assert not isinstance(judge, HttpLLMLinkVerifier)
                 assert judge.model == "qwen2.5-coder:14b"
                 assert judge.url == "http://ollama.example:11434/api/generate"
                 assert pool._root.layer.verify_on_write is False

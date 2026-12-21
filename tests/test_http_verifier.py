@@ -12,7 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from voltmem import create_memory  # noqa: E402
 from voltmem.verify import (  # noqa: E402
+    CrossEncoderVerifier,
     HttpLLMLinkVerifier,
     LLMLinkVerifier,
     _http_chat_url,
@@ -197,7 +199,38 @@ def test_auto_verifier_stays_native_ollama():
     judge = resolve_link_verifier("auto", has_embedder=True)
     assert isinstance(judge, LLMLinkVerifier)
     assert not isinstance(judge, HttpLLMLinkVerifier)
+    assert not isinstance(judge, CrossEncoderVerifier)
     assert judge.url.endswith("/api/generate")
+    missing = resolve_link_verifier(
+        "auto",
+        has_embedder=True,
+        ollama_url="http://127.0.0.1:9",
+    )
+    assert isinstance(missing, LLMLinkVerifier)
+    assert not isinstance(missing, HttpLLMLinkVerifier)
+    assert missing.url == "http://127.0.0.1:9/api/generate"
+    assert resolve_link_verifier("auto", has_embedder=False) is None
+
+
+def test_http_verifier_is_opt_in_on_create_memory():
+    with _http_server() as base:
+        judge = HttpLLMLinkVerifier(model="chat-model", base_url=base)
+        with create_memory(
+            ":memory:",
+            embeddings=True,
+            embed_backend="hashing",
+            link_verifier=judge,
+        ) as mem:
+            assert mem.layer._link_verifier is judge
+            auto = create_memory(
+                ":memory:", embeddings=True, embed_backend="hashing"
+            )
+            try:
+                attached = auto.layer._link_verifier
+                assert isinstance(attached, LLMLinkVerifier)
+                assert not isinstance(attached, HttpLLMLinkVerifier)
+            finally:
+                auto.close()
 
 
 if __name__ == "__main__":
@@ -211,6 +244,7 @@ if __name__ == "__main__":
         test_http_verifier_retries_429_then_succeeds,
         test_http_verify_failure_keeps_both_after_start,
         test_auto_verifier_stays_native_ollama,
+        test_http_verifier_is_opt_in_on_create_memory,
     ]
     for fn in tests:
         fn()

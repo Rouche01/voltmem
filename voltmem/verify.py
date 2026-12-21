@@ -356,8 +356,11 @@ def resolve_link_verifier(
 ) -> Optional[LinkVerifier]:
     """``"auto"`` attaches the local verifier when an embedder is present.
 
-    Keyword-only layers stay on the threshold ladder. Embeddings without a
-    verifier raise false-merge severity, which is why the two are coupled.
+    Auto is native Ollama ``LLMLinkVerifier`` only. HTTP and the
+    cross-encoder stay opt-in: callers pass those objects themselves.
+    Missing Ollama does not switch auto to HTTP. Keyword-only layers stay
+    on the threshold ladder. Embeddings without a verifier raise
+    false-merge severity, which is why the two are coupled.
     Pass ``None`` or ``False`` to force the ladder on.
     """
     if link_verifier is False or link_verifier is None:
