@@ -43,7 +43,7 @@ docker run --rm -p 8080:8080 \
 # Release tags (after GHCR publish):
 # docker pull ghcr.io/rouche01/voltmem-sidecar:slim          # hashing
 # docker pull ghcr.io/rouche01/voltmem-sidecar:latest        # FastEmbed ONNX MiniLM
-# Pins: :0.11.0-slim and :0.11.0
+# Pins: :0.12.0-slim and :0.12.0
 # Ollama embeddings are opt-in: run a local daemon and set
 # VOLTMEM_EMBED_BACKEND=ollama plus VOLTMEM_OLLAMA_URL. The image does not pack Ollama.
 ```

@@ -112,7 +112,7 @@ docker run -d --name voltmem \
   -v voltmem-data:/data \
   ghcr.io/rouche01/voltmem-sidecar:slim
 
-# Full image (FastEmbed ONNX MiniLM). Pin a release with :0.11.0 or :0.11.0-slim.
+# Full image (FastEmbed ONNX MiniLM). Pin a release with :0.12.0 or :0.12.0-slim.
 # docker pull ghcr.io/rouche01/voltmem-sidecar:latest
 ```
 
@@ -348,14 +348,14 @@ CI workflow [`.github/workflows/publish-sidecar.yml`](../.github/workflows/publi
 builds both Dockerfile variants for `linux/amd64` and `linux/arm64` and pushes
 multi-arch manifests to `ghcr.io/rouche01/voltmem-sidecar`.
 
-Triggers: tags matching `sidecar-v*` (e.g. `sidecar-v0.11.0`) and manual
+Triggers: tags matching `sidecar-v*` (e.g. `sidecar-v0.12.0`) and manual
 `workflow_dispatch`. A version tag pushes `:VERSION` and `:latest` (FastEmbed ONNX MiniLM)
 plus `:VERSION-slim` and `:slim` (hashing). A manual run pushes `:sha-<short>`
 and `:sha-<short>-slim`. Ollama stays an opt-in host daemon; it is not packed into either image.
 
 ```bash
-git tag sidecar-v0.11.0
-git push origin sidecar-v0.11.0
+git tag sidecar-v0.12.0
+git push origin sidecar-v0.12.0
 ```
 
 After the first successful push, set the GHCR package visibility to **Public**

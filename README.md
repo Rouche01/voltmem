@@ -1,6 +1,6 @@
 # VoltMem
 
-[![Version](https://img.shields.io/badge/version-0.8.0-blue)](https://pypi.org/project/voltmem/)
+[![Version](https://img.shields.io/badge/version-0.9.0-blue)](https://pypi.org/project/voltmem/)
 [![Python](https://img.shields.io/pypi/pyversions/voltmem)](https://pypi.org/project/voltmem/)
 [![License: MIT](https://img.shields.io/pypi/l/voltmem)](https://github.com/Rouche01/voltmem/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21962419.svg)](https://doi.org/10.5281/zenodo.21962419)
@@ -18,6 +18,20 @@ volatile memories rank lower at search time.
 > Mem0 remembers relevant facts. VoltMem remembers **current truth**.
 
 **Research & benchmarks:** [docs/RESEARCH.md](docs/RESEARCH.md) · **Known limits & roadmap:** [docs/OPEN_PROBLEMS.md](docs/OPEN_PROBLEMS.md) · **Sleeptime roadmap:** [docs/SCHEDULE.md](docs/SCHEDULE.md) · **Control-law spec (Lean):** [lean/README.md](lean/README.md) · **Related FEP research (sibling):** [docs/RELATED.md](docs/RELATED.md)
+
+### What’s new in 0.9.0
+
+- **HTTP link verifier** — opt-in `verify_backend="http"` posts the shipped
+  verify prompt to `{base}/v1/chat/completions`. Set
+  `VOLTMEM_VERIFY_BACKEND=http`, `VOLTMEM_VERIFY_BASE_URL`, and
+  `VOLTMEM_VERIFY_MODEL`. Auto linking stays native Ollama `/api/generate`
+  and never selects `http`
+- **Keep both on HTTP miss** — an explicit HTTP host is probed at startup.
+  A later timeout, miss, or unreadable JSON keeps both twins. False merge
+  stays worse than a duplicate
+- **No drop-in substitute** — a reachable chat host is not a replacement
+  for native Ollama `qwen2.5-coder:14b` until it is scored on the held-out
+  56. Sidecar `:latest` still packs no chat model
 
 ### What’s new in 0.8.0
 
