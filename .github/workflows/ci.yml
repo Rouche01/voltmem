@@ -59,6 +59,9 @@ jobs:
       - name: Run embedding backend tests
         run: python tests/test_embeddings.py
 
+      - name: Run HTTP verifier tests
+        run: python tests/test_http_verifier.py
+
       - name: Run release helper tests
         run: python tests/test_release.py
 

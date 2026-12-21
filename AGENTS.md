@@ -42,6 +42,7 @@ VOLTMEM_EMBEDDINGS=0 VOLTMEM_MAINTENANCE=0 python tests/test_maintenance_schedul
 python tests/test_vector_index.py
 python tests/test_classifiers.py
 python tests/test_embeddings.py
+python tests/test_http_verifier.py
 python tests/test_release.py
 ```
 

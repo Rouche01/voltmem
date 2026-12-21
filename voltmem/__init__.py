@@ -63,6 +63,7 @@ from .structure import (
 from .verify import (
     LinkVerifier,
     LLMLinkVerifier,
+    HttpLLMLinkVerifier,
     CrossEncoderVerifier,
     VERIFY_PROMPT,
     VERIFY_SYSTEM,
@@ -149,6 +150,7 @@ __all__ = [
     "StructuredJoinVerifier",
     "LinkVerifier",
     "LLMLinkVerifier",
+    "HttpLLMLinkVerifier",
     "CrossEncoderVerifier",
     "VERIFY_PROMPT",
     "VERIFY_SYSTEM",
