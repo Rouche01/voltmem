@@ -75,6 +75,10 @@ python -m sidecar
 | `VOLTMEM_EMBED_BASE_URL` | _(unset)_ | Remote embed host for `VOLTMEM_EMBED_BACKEND=http`. Requests go to `{base}/v1/embeddings`. |
 | `VOLTMEM_EMBED_API_KEY` | _(empty)_ | Optional Bearer token for the `http` embed backend. Leave empty for an unauthenticated local server. |
 | `VOLTMEM_OLLAMA_URL` | `http://localhost:11434` | Ollama daemon URL for native embed (`/api/embeddings`) and for the auto link verifier (`/api/generate`). Inside Docker this must be a URL the container can reach. |
+| `VOLTMEM_VERIFY_BACKEND` | `ollama` | Link verifier: unset, `auto`, or `ollama` keep native Ollama. `http` is opt-in and never selected by auto. |
+| `VOLTMEM_VERIFY_BASE_URL` | _(unset)_ | Chat host for `VOLTMEM_VERIFY_BACKEND=http`. Requests go to `{base}/v1/chat/completions`. Required for `http`. |
+| `VOLTMEM_VERIFY_MODEL` | _(unset)_ | Model id the generate host expects. Required when verify backend is `http`. |
+| `VOLTMEM_VERIFY_API_KEY` | _(empty)_ | Optional Bearer token for the `http` verifier. Leave empty for an unauthenticated local server. |
 | `VOLTMEM_API_KEY` | _(empty)_ | When set, require matching `X-API-Key` on `/v1/*` |
 | `VOLTMEM_PROFILE` | `default` | Built-in domain registry and classifier. One process, one profile. App kinds via `VOLTMEM_DOMAINS_FILE`. |
 | `VOLTMEM_DOMAINS_FILE` | _(unset)_ | JSON file merged at startup: `domains` (`name`, `volatility`, optional `slot`) and optional `keywords`. Keyword hints run before the profile classifier. |
@@ -97,13 +101,65 @@ python -m sidecar
 
 The MiniLM in `:latest` is the embedder `sentence-transformers/all-MiniLM-L6-v2`. The optional Python pair checker is a different model, FastEmbed `Xenova/ms-marco-MiniLM-L-6-v2`. The image does not bake that cross-encoder. Auto-linking stays the Ollama LLM. There is no sidecar env to enable the cross-encoder.
 
+### Without Ollama
+
+`:latest` starts, embeds, searches, and writes without an Ollama daemon. FastEmbed MiniLM is already in the image. `:slim` is hashing and also starts without Ollama.
+
+Live `POST .../memories` stays on the heuristic path. Grey frames insert as twins until sleeptime `reconcile_twins`. Default `VOLTMEM_VERIFY_ON_WRITE` is `0`.
+
+On `:latest`, auto-linking attaches the native Ollama LLM (`qwen2.5-coder:14b`) and posts to `{VOLTMEM_OLLAMA_URL}/api/generate`. Auto never selects HTTP. Set `VOLTMEM_VERIFY_BACKEND=http`, `VOLTMEM_VERIFY_BASE_URL`, and `VOLTMEM_VERIFY_MODEL` to point twin cleanup at a chat host. HTTP embeddings change only the embedder. Python callers can also pass `create_memory(..., link_verifier=...)`.
+
+If that daemon is unreachable, timed out, or returns unreadable JSON, the verifier keeps both rows. Twins stay. Nothing is cosine-merged.
+
+Inside Docker, `VOLTMEM_OLLAMA_URL` defaults to `http://localhost:11434`, which is the container itself. Point it at a URL the container can reach, such as a host gateway or a sibling Ollama service. On Docker Desktop that is often `http://host.docker.internal:11434`.
+
+On `:slim`, auto does not attach a verifier. The sidecar `reconcile_twins` task still falls back to the local 14B LLM at `VOLTMEM_OLLAMA_URL`. Without a reachable daemon, that path also keeps both. Explicit `http` still attaches the chat verifier on slim.
+
 Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
+
+### Remote HTTP verifier
+
+Auto-linking stays native Ollama `/api/generate`. Use `VOLTMEM_VERIFY_BACKEND=http` only when you already run a separate chat host. Requests go to `{VOLTMEM_VERIFY_BASE_URL}/v1/chat/completions`. A base that already ends in `/v1` or `/v1/chat/completions` is joined as-is. Missing Ollama does not select `http`. Do not reuse `VOLTMEM_EMBED_*` for generate. Explicit `http` probes once at startup. A later miss keeps both rows.
+
+A reachable chat model is not a drop-in. Score it on the frozen held-out 56 with the shipped prompt before trusting it for twin cleanup.
+
+Local `/v1/chat/completions` host:
+
+```bash
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:8082
+export VOLTMEM_VERIFY_MODEL=local-chat-model
+python -m sidecar
+```
+
+LiteLLM-style proxy:
+
+```bash
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:4000
+export VOLTMEM_VERIFY_MODEL=your-chat-model
+export VOLTMEM_VERIFY_API_KEY=replace-me   # omit if the proxy is open on loopback
+python -m sidecar
+```
+
+Ollama compatible chat route:
+
+```bash
+# Default native path: leave VOLTMEM_VERIFY_BACKEND unset.
+# Use http only for Ollama's /v1/chat/completions port.
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:11434
+export VOLTMEM_VERIFY_MODEL=qwen2.5-coder:14b
+python -m sidecar
+```
+
+Keep `ollama` for `/api/generate`. `http` will not call that route. Inside Docker, `VOLTMEM_VERIFY_BASE_URL` must be a URL the container can reach. Deploy examples: [docs/SIDECAR.md](../docs/SIDECAR.md#remote-http-verifier).
 
 Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
 
 Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. That includes swapping a remote `http` or Ollama model whose vectors are not 384-d. Startup probes the embedder once and fails if the existing index dim does not match. The SQLite vector index also rejects mixed dimensions on write and search. An explicit backend that cannot embed fails at startup, not on the first search.
 
-`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set. Keep `VOLTMEM_EMBED_API_KEY` on the sidecar process; do not send it to `/ui` or the browser.
+`GET /health` and `GET /ui` are always unauthenticated. `/v1/*` still requires `X-API-Key` when `VOLTMEM_API_KEY` is set. Keep `VOLTMEM_EMBED_API_KEY` and `VOLTMEM_VERIFY_API_KEY` on the sidecar process; do not send them to `/ui` or the browser.
 
 ## API
 
@@ -135,7 +191,7 @@ whole daemon with `VOLTMEM_MAINTENANCE=0`. Disable only consolidate with
 `VOLTMEM_CONSOLIDATE=0`, or only twin reconciliation with
 `VOLTMEM_RECONCILE_TWINS=0`.
 
-Grey writes insert as twins until `reconcile_twins` runs (local 14B). Set
+Grey writes insert as twins until `reconcile_twins` runs (native 14B, or the opt-in `http` verifier). An unreachable verifier keeps both rows. Set
 `VOLTMEM_VERIFY_ON_WRITE=1` to ask on the live `add()` path instead.
 
 **Manual trigger:** `POST .../maintenance/trigger` body: `{ "task"?: string, "dry_run"?: bool }`.

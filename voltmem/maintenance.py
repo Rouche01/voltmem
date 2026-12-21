@@ -643,6 +643,13 @@ def reconcile_twins(
 
 def reconcile_twins_default(ctx: MaintenanceContext) -> list[dict]:
     """Sidecar/scheduler entry: layer verifier, else local 14B."""
+    import os
+
     from .verify import LLMLinkVerifier
-    judge = ctx.layer._link_verifier or LLMLinkVerifier()
+
+    ollama_url = (
+        os.environ.get("VOLTMEM_OLLAMA_URL", "").strip()
+        or "http://localhost:11434"
+    )
+    judge = ctx.layer._link_verifier or LLMLinkVerifier(ollama_url=ollama_url)
     return reconcile_twins(ctx, verifier=judge)

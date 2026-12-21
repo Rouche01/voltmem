@@ -49,10 +49,16 @@ inside an interactive write on a large store, which is why callers should keep
 Every failure path returns False — unreachable model, timeout, malformed JSON.
 False means "keep both", which produces a duplicate: the recoverable error. A
 broken verifier degrades to today's behaviour rather than to data loss.
+
+``LLMLinkVerifier`` stays on native Ollama ``/api/generate``.
+``HttpLLMLinkVerifier`` is the opt-in ``http`` backend:
+``POST {base}/v1/chat/completions``. Explicit HTTP construction probes the host
+once and fails loud if it cannot answer. Later verify misses still keep both.
 """
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from typing import Optional, Protocol
@@ -178,6 +184,150 @@ class LLMLinkVerifier:
         return verdict
 
 
+def _http_chat_url(base: str) -> str:
+    base = base.rstrip("/")
+    if base.endswith("/v1/chat/completions"):
+        return base
+    if base.endswith("/v1"):
+        return f"{base}/chat/completions"
+    return f"{base}/v1/chat/completions"
+
+
+def _post_json(
+    url: str,
+    payload: dict,
+    headers: dict[str, str] | None = None,
+    timeout: float = 60.0,
+) -> dict:
+    body = json.dumps(payload).encode()
+    hdrs = {"Content-Type": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    last_err: Exception | None = None
+    for attempt in range(5):
+        req = urllib.request.Request(url, data=body, headers=hdrs)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code in (429, 500, 502, 503) and attempt < 4:
+                time.sleep(2 ** attempt)
+                continue
+            raise
+    raise last_err  # type: ignore[misc]
+
+
+def _chat_content(data: dict) -> str:
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError(
+            "http chat response missing choices[0].message.content"
+        ) from exc
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("http chat response missing choices[0].message.content")
+    return content
+
+
+class HttpLLMLinkVerifier:
+    """Opt-in chat-completions verifier. Backend name is ``http``.
+
+    Posts ``VERIFY_SYSTEM`` and ``VERIFY_PROMPT`` to
+    ``{base}/v1/chat/completions``. Native Ollama stays on
+    ``LLMLinkVerifier``. Init probes the host once; a later miss keeps both.
+    """
+
+    backend = "http"
+
+    def __init__(
+        self,
+        model: str,
+        base_url: str,
+        api_key: str | None = None,
+        timeout: float = 60.0,
+    ) -> None:
+        model_name = (model or "").strip()
+        host = (base_url or "").strip()
+        if not host:
+            raise ValueError("http verifier requires base_url")
+        if not model_name:
+            raise ValueError("http verifier requires model")
+        self.model = model_name
+        self.base_url = host.rstrip("/")
+        self.url = _http_chat_url(self.base_url)
+        key = (api_key or "").strip()
+        self.api_key = key or None
+        self.timeout = timeout
+        self._plain_json = False
+        self._cache: dict[tuple[str, str], bool] = {}
+        self.calls = 0
+        self.failures = 0
+        try:
+            self._complete([
+                {
+                    "role": "user",
+                    "content": 'Reply with JSON only: {"ok": true}',
+                }
+            ])
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+            raise RuntimeError(
+                f"http verifier startup probe failed: {type(exc).__name__}: {exc}"
+            ) from exc
+
+    def _headers(self) -> dict[str, str] | None:
+        if not self.api_key:
+            return None
+        return {"Authorization": f"Bearer {self.api_key}"}
+
+    def _chat(self, messages: list[dict[str, str]], *, json_mode: bool) -> dict:
+        payload: dict = {
+            "model": self.model,
+            "temperature": 0,
+            "messages": messages,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        return _post_json(
+            self.url, payload, headers=self._headers(), timeout=self.timeout
+        )
+
+    def _complete(self, messages: list[dict[str, str]]) -> str:
+        if self._plain_json:
+            return _chat_content(self._chat(messages, json_mode=False))
+        try:
+            return _chat_content(self._chat(messages, json_mode=True))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 422):
+                raise
+            text = _chat_content(self._chat(messages, json_mode=False))
+            self._plain_json = True
+            return text
+
+    def _generate(self, prompt: str) -> str:
+        return self._complete([
+            {"role": "system", "content": VERIFY_SYSTEM},
+            {"role": "user", "content": prompt},
+        ])
+
+    def verify(self, new_text: str, stored_text: str, domain: str) -> bool:
+        key = (stored_text, new_text)
+        if key in self._cache:
+            return self._cache[key]
+        verdict: Optional[bool] = None
+        try:
+            self.calls += 1
+            verdict = parse_verdict(self._generate(
+                VERIFY_PROMPT.format(stored=stored_text, new=new_text)))
+        except (urllib.error.URLError, OSError, ValueError, KeyError):
+            verdict = None
+        if verdict is None:
+            self.failures += 1
+            verdict = False        # keep both: a duplicate, not a lost memory
+        self._cache[key] = verdict
+        return verdict
+
+
 class CallableVerifier:
     """Adapts a plain ``fn(new, stored, domain) -> bool`` to the protocol."""
 
@@ -206,8 +356,11 @@ def resolve_link_verifier(
 ) -> Optional[LinkVerifier]:
     """``"auto"`` attaches the local verifier when an embedder is present.
 
-    Keyword-only layers stay on the threshold ladder. Embeddings without a
-    verifier raise false-merge severity, which is why the two are coupled.
+    Auto is native Ollama ``LLMLinkVerifier`` only. HTTP and the
+    cross-encoder stay opt-in: callers pass those objects themselves.
+    Missing Ollama does not switch auto to HTTP. Keyword-only layers stay
+    on the threshold ladder. Embeddings without a verifier raise
+    false-merge severity, which is why the two are coupled.
     Pass ``None`` or ``False`` to force the ladder on.
     """
     if link_verifier is False or link_verifier is None:

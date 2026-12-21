@@ -22,6 +22,7 @@ from .extract import (
     LLMFactExtractor,
 )
 from .memory import MemoryLayer, RetrieveResult, WriteResult
+from .verify import HttpLLMLinkVerifier
 
 Message = dict[str, str]
 AddInput = Union[str, Message, list[Message]]
@@ -93,6 +94,52 @@ def _resolve_embed_api_key(embed_api_key: str | None) -> str | None:
     return name or None
 
 
+def _resolve_verify_backend(verify_backend: str | None) -> str | None:
+    raw = verify_backend
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_VERIFY_BACKEND")
+    if raw is None:
+        return None
+    name = raw.strip().lower()
+    if not name or name in ("auto", "ollama"):
+        return None
+    if name == "http":
+        return "http"
+    raise ValueError(
+        f"unknown verify backend {name!r}; use 'auto', 'ollama', or 'http'"
+    )
+
+
+def _resolve_verify_model(verify_model: str | None) -> str | None:
+    raw = verify_model
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_VERIFY_MODEL")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
+def _resolve_verify_base_url(verify_base_url: str | None) -> str | None:
+    raw = verify_base_url
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_VERIFY_BASE_URL")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
+def _resolve_verify_api_key(verify_api_key: str | None) -> str | None:
+    raw = verify_api_key
+    if raw is None:
+        raw = os.environ.get("VOLTMEM_VERIFY_API_KEY")
+    if raw is None:
+        return None
+    name = raw.strip()
+    return name or None
+
+
 def create_memory(
     db_path: str | Path = "voltmem.db",
     user_id: str = "default",
@@ -113,6 +160,10 @@ def create_memory(
     embed_base_url: str | None = None,
     embed_api_key: str | None = None,
     embed_headers: dict[str, str] | None = None,
+    verify_backend: str | None = None,
+    verify_model: str | None = None,
+    verify_base_url: str | None = None,
+    verify_api_key: str | None = None,
     **kwargs: Any,
 ) -> "Memory":
     """Create a production-ready memory instance with sensible defaults.
@@ -124,6 +175,9 @@ def create_memory(
     ``VOLTMEM_EMBED_BASE_URL``, and ``VOLTMEM_EMBED_API_KEY`` apply when the
     matching arguments are omitted. ``embed_backend="http"`` uses
     ``POST {base}/v1/embeddings`` and is opt-in; auto-detect does not select it.
+    ``VOLTMEM_VERIFY_BACKEND=http`` attaches ``HttpLLMLinkVerifier`` and is
+    also opt-in. Unset / ``auto`` / ``ollama`` keep the native Ollama verifier.
+    Embed env vars do not select the generate host.
 
     Parameters
     ----------
@@ -149,7 +203,8 @@ def create_memory(
         a verifier for sleeptime ``reconcile_twins`` whenever
         ``embeddings=True``. Live ``add()`` / ``remember()`` stay millisecond
         unless ``verify_on_write=True``. Pass ``None`` to keep the threshold
-        ladder and skip sleeptime verification.
+        ladder and skip sleeptime verification. An explicit verifier object
+        wins over ``verify_backend`` and the matching env vars.
     verify_on_write : bool
         Forwarded to ``MemoryLayer``. Default off: grey frames insert on
         write and wait for sleeptime. Set ``True`` to ask the verifier on
@@ -207,6 +262,19 @@ def create_memory(
     layer_kwargs.setdefault("auto_discover", auto_discover)
     layer_kwargs.setdefault("ollama_url", ollama_url)
     layer_kwargs.setdefault("llm_model", llm_model)
+
+    requested_verifier = layer_kwargs.get("link_verifier", "auto")
+    if requested_verifier == "auto":
+        backend = _resolve_verify_backend(verify_backend)
+        if backend == "http":
+            layer_kwargs["link_verifier"] = HttpLLMLinkVerifier(
+                model=_resolve_verify_model(verify_model) or "",
+                base_url=_resolve_verify_base_url(verify_base_url) or "",
+                api_key=_resolve_verify_api_key(verify_api_key),
+            )
+            # Env/backend HTTP is still sleeptime by default. Passing the
+            # object must not flip live writes onto the verifier.
+            layer_kwargs.setdefault("verify_on_write", False)
 
     return Memory(
         user_id=user_id,

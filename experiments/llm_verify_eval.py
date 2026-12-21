@@ -43,6 +43,8 @@ costs nothing, is deterministic, and the raw answers stay auditable.
 Run:
     VERIFY_BACKEND=openai  .venv/bin/python experiments/llm_verify_eval.py
     VERIFY_BACKEND=ollama  .venv/bin/python experiments/llm_verify_eval.py
+    VERIFY_BACKEND=http VERIFY_BASE_URL=http://127.0.0.1:11434 VERIFY_MODEL=qwen2.5-coder:14b \\
+        .venv/bin/python experiments/llm_verify_eval.py
 """
 
 import hashlib
@@ -184,6 +186,57 @@ class OpenAIBackend:
         return out["choices"][0]["message"]["content"]
 
 
+class HttpBackend:
+    """Shipped HTTP verifier wire format: POST {base}/v1/chat/completions.
+
+    Cache names include ``-http`` so these answers cannot mix with the native
+    Ollama ``/api/generate`` cache for the same model id.
+    """
+
+    def __init__(self, model=None):
+        from voltmem.verify import _chat_content, _http_chat_url, _post_json
+
+        self.model = model or os.environ.get("VERIFY_MODEL", DEFAULT_OLLAMA_MODEL)
+        base = os.environ.get("VERIFY_BASE_URL", "").strip()
+        if not base:
+            raise RuntimeError("VERIFY_BASE_URL is required for VERIFY_BACKEND=http")
+        self.url = _http_chat_url(base)
+        key = os.environ.get("VERIFY_API_KEY", "").strip()
+        self.headers = {"Authorization": f"Bearer {key}"} if key else None
+        self._plain_json = False
+        self._chat_content = _chat_content
+        self._post_json = _post_json
+        self.cache_name = f"{self.model}-http"
+
+    def generate(self, prompt):
+        messages = [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": prompt},
+        ]
+        if self._plain_json:
+            return self._chat_content(self._chat(messages, json_mode=False))
+        try:
+            return self._chat_content(self._chat(messages, json_mode=True))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 422):
+                raise
+            text = self._chat_content(self._chat(messages, json_mode=False))
+            self._plain_json = True
+            return text
+
+    def _chat(self, messages, *, json_mode: bool):
+        payload = {
+            "model": self.model,
+            "temperature": 0,
+            "messages": messages,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        return self._post_json(
+            self.url, payload, headers=self.headers, timeout=180
+        )
+
+
 class OllamaBackend:
     """Local model. ``format=json`` and a token cap matter here in a way they do
     not for a hosted model: small models otherwise wrap the object in prose or
@@ -204,7 +257,11 @@ class OllamaBackend:
 
 def build_backend(model=None):
     name = os.environ.get("VERIFY_BACKEND", "openai").lower()
-    return OllamaBackend(model) if name == "ollama" else OpenAIBackend(model)
+    if name == "ollama":
+        return OllamaBackend(model)
+    if name == "http":
+        return HttpBackend(model)
+    return OpenAIBackend(model)
 
 
 def requested_models():
@@ -327,7 +384,8 @@ def main():
     runs = []            # (model, prompt_label, verifier, [score per split])
     for m in models:
         backend = build_backend(m)
-        cache = Cache(backend.model.replace(":", "-").replace("/", "-"))
+        cache_id = getattr(backend, "cache_name", backend.model)
+        cache = Cache(cache_id.replace(":", "-").replace("/", "-"))
         for plabel, tpl in prompts:
             runs.append([backend, plabel, LLMVerifier(backend, cache, tpl), [], cache])
     llm = runs[-1][2]    # last model, newest prompt, drives the detail sections
