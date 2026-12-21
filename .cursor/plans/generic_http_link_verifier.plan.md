@@ -25,7 +25,7 @@ todos:
     status: completed
   - id: docs-examples
     content: "SIDECAR.md + sidecar/README.md + README if the public API table changes. Examples for a local /v1/chat/completions host, a LiteLLM-style proxy, and Ollama's compatible chat route as http. Keep API keys off /ui."
-    status: pending
+    status: completed
   - id: tests
     content: "Mock HTTP chat server tests; sidecar env integration; native Ollama verifier still used by auto; HTTP failure keeps both; CI stays dependency-free and Torch-free."
     status: pending
@@ -189,7 +189,7 @@ Document current no-Ollama case  ← this plan, first implementation item
 Opt-in HTTP generate verifier    ← this plan
 ```
 
-Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `docs-examples`.
+Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `tests`.
 
 ## Success criteria
 

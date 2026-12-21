@@ -117,6 +117,44 @@ On `:slim`, auto does not attach a verifier. The sidecar `reconcile_twins` task 
 
 Some Ollama builds also expose `/v1/embeddings`. Point `VOLTMEM_EMBED_BACKEND=http` and `VOLTMEM_EMBED_BASE_URL` at that host if you want the compatible route. Keep `ollama` for the native daemon API. Do not mix the two: `ollama` will not call `/v1/embeddings`, and `http` will not call `/api/embeddings`.
 
+### Remote HTTP verifier
+
+Auto-linking stays native Ollama `/api/generate`. Use `VOLTMEM_VERIFY_BACKEND=http` only when you already run a separate chat host. Requests go to `{VOLTMEM_VERIFY_BASE_URL}/v1/chat/completions`. A base that already ends in `/v1` or `/v1/chat/completions` is joined as-is. Missing Ollama does not select `http`. Do not reuse `VOLTMEM_EMBED_*` for generate. Explicit `http` probes once at startup. A later miss keeps both rows.
+
+A reachable chat model is not a drop-in. Score it on the frozen held-out 56 with the shipped prompt before trusting it for twin cleanup.
+
+Local `/v1/chat/completions` host:
+
+```bash
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:8082
+export VOLTMEM_VERIFY_MODEL=local-chat-model
+python -m sidecar
+```
+
+LiteLLM-style proxy:
+
+```bash
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:4000
+export VOLTMEM_VERIFY_MODEL=your-chat-model
+export VOLTMEM_VERIFY_API_KEY=replace-me   # omit if the proxy is open on loopback
+python -m sidecar
+```
+
+Ollama compatible chat route:
+
+```bash
+# Default native path: leave VOLTMEM_VERIFY_BACKEND unset.
+# Use http only for Ollama's /v1/chat/completions port.
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:11434
+export VOLTMEM_VERIFY_MODEL=qwen2.5-coder:14b
+python -m sidecar
+```
+
+Keep `ollama` for `/api/generate`. `http` will not call that route. Inside Docker, `VOLTMEM_VERIFY_BASE_URL` must be a URL the container can reach. Deploy examples: [docs/SIDECAR.md](../docs/SIDECAR.md#remote-http-verifier).
+
 Default `auto` tries FastEmbed, then sentence-transformers, then native Ollama, then hashing. `http` is never selected by auto. Missing Ollama does **not** by itself force hashing: if FastEmbed is installed, auto stays on FastEmbed. Hashing is the last resort when no earlier backend can embed.
 
 Existing MiniLM databases stay compatible across the FastEmbed runtime swap. A different model or dimension needs a re-embed or a new `VOLTMEM_DB_PATH`. That includes swapping a remote `http` or Ollama model whose vectors are not 384-d. Startup probes the embedder once and fails if the existing index dim does not match. The SQLite vector index also rejects mixed dimensions on write and search. An explicit backend that cannot embed fails at startup, not on the first search.
@@ -153,7 +191,7 @@ whole daemon with `VOLTMEM_MAINTENANCE=0`. Disable only consolidate with
 `VOLTMEM_CONSOLIDATE=0`, or only twin reconciliation with
 `VOLTMEM_RECONCILE_TWINS=0`.
 
-Grey writes insert as twins until `reconcile_twins` runs (local 14B). An unreachable verifier keeps both rows. Set
+Grey writes insert as twins until `reconcile_twins` runs (native 14B, or the opt-in `http` verifier). An unreachable verifier keeps both rows. Set
 `VOLTMEM_VERIFY_ON_WRITE=1` to ask on the live `add()` path instead.
 
 **Manual trigger:** `POST .../maintenance/trigger` body: `{ "task"?: string, "dry_run"?: bool }`.

@@ -216,6 +216,52 @@ Keep the embed API key in the sidecar environment. Do not put `VOLTMEM_EMBED_API
 
 A remote model with a different dimension needs a re-embed or a new `VOLTMEM_DB_PATH`.
 
+### Remote HTTP verifier
+
+Auto-linking stays native Ollama `/api/generate`. Use `http` only when you already run a separate chat host. The sidecar posts `VERIFY_SYSTEM` and `VERIFY_PROMPT` to `{VOLTMEM_VERIFY_BASE_URL}/v1/chat/completions`. A base that already ends in `/v1` or `/v1/chat/completions` is joined without doubling the path. The first request also sends `"response_format": {"type": "json_object"}`. A 400 or 422 retries once without that field. Leave `VOLTMEM_VERIFY_API_KEY` empty for an unauthenticated local server.
+
+Missing Ollama does not select `http`. Set the backend explicitly. Do not reuse `VOLTMEM_EMBED_*` for generate. Explicit `http` probes the host once at startup and fails if the host cannot answer. A later timeout, miss, or unreadable JSON keeps both rows.
+
+Any chat model still needs a held-out score on the frozen 56-pair battery with the shipped prompt. A reachable host is not a drop-in for native Ollama `qwen2.5-coder:14b`.
+
+Local `/v1/chat/completions` host:
+
+```bash
+# Chat server listening on the same host or Docker network. No API key.
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:8082
+export VOLTMEM_VERIFY_MODEL=local-chat-model
+python -m sidecar
+```
+
+LiteLLM-style proxy:
+
+```bash
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:4000
+export VOLTMEM_VERIFY_MODEL=your-chat-model
+export VOLTMEM_VERIFY_API_KEY=replace-me   # omit if the proxy is open on loopback
+python -m sidecar
+```
+
+Ollama compatible chat route:
+
+```bash
+# Native daemon stays the default: leave VOLTMEM_VERIFY_BACKEND unset
+# and point VOLTMEM_OLLAMA_URL at /api/generate.
+# Use http only when you want Ollama's /v1/chat/completions port.
+export VOLTMEM_VERIFY_BACKEND=http
+export VOLTMEM_VERIFY_BASE_URL=http://127.0.0.1:11434
+export VOLTMEM_VERIFY_MODEL=qwen2.5-coder:14b
+python -m sidecar
+```
+
+Keep `ollama` for the native daemon API. `http` will not call `/api/generate`, and unset / `auto` / `ollama` will not call `/v1/chat/completions`. Inside Docker, `VOLTMEM_VERIFY_BASE_URL` must be a URL the container can reach.
+
+Python callers can pass the same host with `create_memory(..., verify_backend="http", verify_base_url=..., verify_model=...)`. An explicit `link_verifier=` still wins.
+
+Keep the verifier API key in the sidecar environment. Do not put `VOLTMEM_VERIFY_API_KEY` in `/ui`, client code, or a browser. `/ui` is unauthenticated; it only asks for `VOLTMEM_API_KEY` and a tenant id. Bind open chat ports to loopback or a private network.
+
 ---
 
 ## Production checklist
