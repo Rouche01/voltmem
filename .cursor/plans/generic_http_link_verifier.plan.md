@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: model-eval-gate
     content: "Score any recommended substitute on the frozen held-out 56 with experiments/llm_verify_eval.py. Do not retune the prompt on held-out. Record must-link, false merges, and total."
-    status: pending
+    status: completed
   - id: docs-examples
     content: "SIDECAR.md + sidecar/README.md + README if the public API table changes. Examples for a local /v1/chat/completions host, a LiteLLM-style proxy, and Ollama's compatible chat route as http. Keep API keys off /ui."
     status: pending
@@ -39,6 +39,8 @@ Parked follow-up. Open with the `voltmem` workspace active.
 **Prerequisite landed:** [`.cursor/plans/onnx_cross_encoder.plan.md`](./onnx_cross_encoder.plan.md) (`keep-torch-out`, `docs-tests`) is on `main` as `0.8.0`. This work is on branch `generic-http-link-verifier`.
 
 **Siblings:** [`.cursor/plans/generic_http_embeddings.plan.md`](./generic_http_embeddings.plan.md) already shipped opt-in HTTP embeddings. This plan is the generate/verifier counterpart. Do not reuse the embeddings env vars or mix the two hosts.
+
+**Parked follow-up:** [`.cursor/plans/link_identity_trap.plan.md`](./link_identity_trap.plan.md). Live 14B and Claude Sonnet 5.5 both merge the held-out Dana/Miguel trap. Do not mix that linking decision into the remaining HTTP docs or tests.
 
 ## Problem
 
@@ -92,12 +94,12 @@ Rechecked 2026-12-21 on branch `generic-http-link-verifier` from `main` at `427d
 |---|---|
 | Auto verifier | `LLMLinkVerifier`, model `qwen2.5-coder:14b`, native `/api/generate` |
 | Live writes | Heuristic. `verify_on_write` default false. Sleeptime `reconcile_twins` |
-| Sidecar URL | `create_memory()` now forwards `ollama_url` / `llm_model` to the layer verifier |
-| Slim fallback | `reconcile_twins_default` uses `ctx.layer._link_verifier or LLMLinkVerifier()`, and that fallback still constructs the default localhost URL |
+| Sidecar URL | `create_memory()` forwards `ollama_url` / `llm_model` to the layer verifier. Opt-in `VOLTMEM_VERIFY_*` attaches `HttpLLMLinkVerifier`. |
+| Slim fallback | `reconcile_twins_default` uses `ctx.layer._link_verifier or LLMLinkVerifier(...)`, and that fallback honors `VOLTMEM_OLLAMA_URL`. |
 | Python escape hatch | `create_memory(..., link_verifier=...)` already accepts a verifier or callable |
-| Experiment HTTP path | `VERIFY_BACKEND=openai` posts to `https://api.openai.com/v1/chat/completions` |
-| Held-out bar | Ollama coder 14B: 49/56, 21/28 must-link, 0 false merges. `gpt-4o-mini`: 52/56, 2 false merges |
-| Unsafe substitutes | `qwen2.5:3b` rubber-stamped merges; `qwen2.5:14b` refused updates |
+| Experiment HTTP path | `VERIFY_BACKEND=openai` posts to OpenAI. `VERIFY_BACKEND=http` posts the shipped chat-completions body and caches as `{model}-http`. |
+| Held-out bar | August native cache: 49/56, 0 false merges. Live 2026-12-21 native and HTTP 14B: 52/56, 1 false merge. Claude Sonnet 5.5: 54/56, 1 false merge. `gpt-4o-mini`: 52/56, 2 false merges. |
+| Unsafe substitutes | `qwen2.5:3b` rubber-stamped merges; `qwen2.5:14b` refused updates. Live 14B and Claude both merged the Dana/Miguel trap. No HTTP model is a recommended drop-in. The remaining trap is parked in `link_identity_trap.plan.md`. |
 | CE retest | FastEmbed and ST both 17/28 must-link, 3/28 false merges, ranking inverted |
 
 ## Design
@@ -149,6 +151,20 @@ Before recommending a substitute:
 
 The CE promotion bar is unrelated. This plan does not reopen cross-encoder defaulting.
 
+Recorded 2026-12-21 on branch `generic-http-link-verifier`. Shipped `VERIFY_PROMPT` (v2). Held-out 56 not swept. Prompt not retuned.
+
+| Model / route | held-out | must-link | false merges |
+|---|---|---|---|
+| August cache, native Ollama `qwen2.5-coder:14b` | 49/56 | 21/28 | 0 |
+| Live native Ollama `qwen2.5-coder:14b` | 52/56 | 25/28 | 1 |
+| Live HTTP `qwen2.5-coder:14b` `/v1/chat/completions` | 52/56 | 25/28 | 1 |
+| `gpt-4o-mini` OpenAI chat | 52/56 | 26/28 | 2 |
+| Claude Sonnet 5.5, OpenRouter HTTP | 54/56 | 27/28 | 1 |
+
+Live native `/api/generate` matched live HTTP `/v1/chat/completions` on all 80 pairs. The August cache is dated. Live 14B and Claude both returned `UPDATE` for `User reports to Dana` / `User no longer reports to Miguel`. A higher total with a false merge is still the worse trade. That remaining trap is parked in [`link_identity_trap.plan.md`](./link_identity_trap.plan.md).
+
+**Recommendation:** none. Docs may list example hosts and the scored HTTP numbers. They must not call HTTP `qwen2.5-coder:14b`, Claude, or `gpt-4o-mini` a drop-in for native Ollama. Default auto stays native `/api/generate`.
+
 ### Security
 
 - Keep `VOLTMEM_VERIFY_API_KEY` on the sidecar process. Do not put it in `/ui`, client code, or a browser.
@@ -173,7 +189,7 @@ Document current no-Ollama case  ← this plan, first implementation item
 Opt-in HTTP generate verifier    ← this plan
 ```
 
-Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `model-eval-gate`.
+Do not combine leftover CE image/docs work and HTTP generate in one PR. The next item is `docs-examples`.
 
 ## Success criteria
 
@@ -184,7 +200,7 @@ Do not combine leftover CE image/docs work and HTTP generate in one PR. The next
 - [x] HTTP is never selected by auto, including when Ollama is missing
 - [x] Misconfigured HTTP verifier fails keep-both, not false-merge
 - [x] Sidecar env can point generate at a mock or documented proxy without using embed env vars
-- [ ] A recommended substitute, if any, has a recorded held-out 56 score
+- [x] A recommended substitute, if any, has a recorded held-out 56 score. No HTTP model is recommended; scored routes are recorded above. The remaining Dana/Miguel trap is parked separately.
 - [x] Cross-encoder stays opt-in; `:latest` still does not load it
 - [x] No Torch reintroduced; no chat model packed into either image
 
